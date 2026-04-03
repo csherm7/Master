@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ХОЛОД — Audio Mastering Engine</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Oswald:wght@200;400;700&display=swap');
+:root {
+  --bg:#080a0c; --bg2:#0d1117; --bg3:#111820; --panel:#0f161e;
+  --border:#1c2a38; --border2:#243447;
+  --cyan:#00c8d4; --cyan-dim:#007a82; --cyan-glow:rgba(0,200,212,0.12);
+  --red:#c4334a; --amber:#e8a231; --green:#2dba6b;
+  --text:#b8ccd8; --text-dim:#4a6070; --text-bright:#ddeeff;
+  --mono:'Share Tech Mono',monospace; --display:'Oswald',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:11px;min-height:100vh;overflow-x:hidden;}
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,200,212,0.015) 2px,rgba(0,200,212,0.015) 4px),radial-gradient(ellipse 80% 60% at 50% 0%,rgba(0,200,212,0.04) 0%,transparent 70%);pointer-events:none;z-index:0;}
+.app{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:20px 16px 60px;}
+.header{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:14px;margin-bottom:24px;}
+.logo-top{font-family:var(--display);font-weight:700;font-size:32px;letter-spacing:10px;color:var(--cyan);text-shadow:0 0 40px rgba(0,200,212,0.5),0 0 80px rgba(0,200,212,0.2);line-height:1;}
+.logo-sub{font-size:9px;letter-spacing:5px;color:var(--text-dim);text-transform:uppercase;margin-top:2px;}
+.header-meta{text-align:right;color:var(--text-dim);font-size:9px;letter-spacing:2px;line-height:1.8;}
+.status-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--text-dim);margin-right:5px;vertical-align:middle;transition:background .3s,box-shadow .3s;}
+.status-dot.active{background:var(--green);box-shadow:0 0 8px var(--green);}
+.status-dot.processing{background:var(--amber);box-shadow:0 0 8px var(--amber);animation:pulse .5s infinite alternate;}
+@keyframes pulse{to{opacity:.4;}}
+.drop-zone{border:1px dashed var(--border2);background:var(--panel);padding:32px;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;position:relative;overflow:hidden;margin-bottom:20px;}
+.drop-zone:hover,.drop-zone.dragover{border-color:var(--cyan-dim);background:var(--bg3);}
+.drop-zone.has-file{border-style:solid;border-color:var(--cyan-dim);}
+.drop-icon{font-size:26px;margin-bottom:8px;opacity:.4;}
+.drop-title{font-family:var(--display);font-weight:200;font-size:15px;letter-spacing:4px;color:var(--text-bright);text-transform:uppercase;margin-bottom:5px;}
+.drop-hint{color:var(--text-dim);letter-spacing:1px;}
+.file-info{display:none;align-items:center;justify-content:center;gap:20px;}
+.file-info.visible{display:flex;}
+.file-name{color:var(--cyan);}
+.file-detail{color:var(--text-dim);}
+#fileInput{display:none;}
+.vis-row{display:grid;grid-template-columns:1fr 260px;gap:12px;margin-bottom:20px;}
+.vis-panel{background:var(--panel);border:1px solid var(--border);padding:10px;}
+.vis-label{font-size:8px;letter-spacing:3px;color:var(--text-dim);text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between;}
+canvas{display:block;width:100%;}
+#waveformCanvas{height:88px;}
+#spectrumCanvas{height:88px;}
+.section-label{font-size:9px;letter-spacing:4px;color:var(--cyan-dim);text-transform:uppercase;margin-bottom:10px;display:flex;align-items:center;gap:10px;}
+.section-label::after{content:'';flex:1;height:1px;background:var(--border);}
+.cat-tabs{display:flex;flex-wrap:wrap;gap:0;border-bottom:1px solid var(--border);}
+.cat-tab{font-family:var(--mono);font-size:9px;letter-spacing:2px;text-transform:uppercase;padding:7px 14px;background:transparent;border:1px solid transparent;border-bottom:none;color:var(--text-dim);cursor:pointer;transition:all .15s;margin-bottom:-1px;}
+.cat-tab:hover{color:var(--text);}
+.cat-tab.active{border-color:var(--border);border-bottom-color:var(--panel);color:var(--cyan);background:var(--panel);}
+.cat-panel{display:none;background:var(--panel);border:1px solid var(--border);border-top:none;padding:12px;margin-bottom:20px;}
+.cat-panel.active{display:block;}
+.presets-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;}
+.preset-btn{background:var(--bg3);border:1px solid var(--border);color:var(--text-dim);font-family:var(--mono);font-size:9px;letter-spacing:1px;padding:10px 8px;cursor:pointer;text-align:center;text-transform:uppercase;transition:all .15s;line-height:1.5;}
+.preset-btn:hover{border-color:var(--border2);color:var(--text);}
+.preset-btn.active{border-color:var(--cyan);color:var(--cyan);background:var(--cyan-glow);box-shadow:0 0 12px rgba(0,200,212,.1);}
+.preset-name{font-family:var(--display);font-weight:400;font-size:12px;letter-spacing:2px;display:block;margin-bottom:3px;}
+.preset-tag{font-size:8px;color:var(--text-dim);}
+.preset-btn.active .preset-tag{color:var(--cyan-dim);}
+.controls-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;}
+@media(max-width:650px){.controls-grid{grid-template-columns:1fr;}}
+.control-panel{background:var(--panel);border:1px solid var(--border);padding:14px;}
+.panel-title{font-family:var(--display);font-weight:200;font-size:13px;letter-spacing:4px;color:var(--text-bright);text-transform:uppercase;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.panel-bypass{font-size:8px;letter-spacing:2px;color:var(--text-dim);cursor:pointer;padding:3px 6px;border:1px solid var(--border);transition:all .15s;}
+.panel-bypass:hover{border-color:var(--border2);color:var(--text);}
+.panel-bypass.active{color:var(--red);border-color:var(--red);}
+.eq-bands{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.eq-band{text-align:center;}
+.eq-band-label{font-size:8px;letter-spacing:2px;color:var(--text-dim);text-transform:uppercase;margin-bottom:5px;}
+.eq-band-freq{font-size:8px;color:var(--cyan-dim);margin-bottom:7px;}
+.knob-row{display:flex;flex-direction:column;align-items:center;gap:5px;}
+input[type=range]{-webkit-appearance:none;background:transparent;cursor:pointer;}
+.vslider{writing-mode:vertical-lr;direction:rtl;width:24px;height:80px;}
+.vslider::-webkit-slider-runnable-track{width:4px;background:var(--border2);}
+.vslider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:6px;background:var(--cyan);box-shadow:0 0 6px var(--cyan-dim);border:none;margin-left:-7px;}
+.vslider::-moz-range-track{width:4px;background:var(--border2);}
+.vslider::-moz-range-thumb{width:18px;height:6px;background:var(--cyan);border:none;border-radius:0;}
+.hslider{width:100%;height:18px;}
+.hslider::-webkit-slider-runnable-track{height:3px;background:var(--border2);}
+.hslider::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:16px;background:var(--cyan);box-shadow:0 0 6px var(--cyan-dim);border:none;margin-top:-6.5px;}
+.hslider::-moz-range-track{height:3px;background:var(--border2);}
+.hslider::-moz-range-thumb{width:10px;height:16px;background:var(--cyan);border:none;border-radius:0;}
+.val-display{font-size:10px;color:var(--cyan);min-width:40px;text-align:center;}
+.param-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.param-label{font-size:9px;letter-spacing:1px;color:var(--text-dim);text-transform:uppercase;min-width:70px;}
+.param-val{font-size:10px;color:var(--cyan);min-width:48px;text-align:right;}
+.divider{height:1px;background:var(--border);margin:8px 0;}
+.full-panel{background:var(--panel);border:1px solid var(--border);padding:14px;margin-bottom:12px;}
+.transport-top{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.transport-btn{font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:6px 12px;background:var(--bg3);border:1px solid var(--border);color:var(--text-dim);cursor:pointer;transition:all .15s;}
+.transport-btn:hover{border-color:var(--cyan-dim);color:var(--cyan);}
+.transport-btn.playing{border-color:var(--green);color:var(--green);}
+.transport-btn:disabled{opacity:.25;cursor:not-allowed;pointer-events:none;}
+.transport-time{color:var(--text-dim);font-size:10px;min-width:100px;}
+/* Progress scrubber */
+.scrubber-wrap{margin-bottom:10px;}
+#scrubber{width:100%;height:18px;cursor:pointer;-webkit-appearance:none;appearance:none;background:transparent;outline:none;padding:0;}
+#scrubber:disabled{opacity:.3;cursor:default;}
+#scrubber::-webkit-slider-runnable-track{height:4px;border-radius:0;background:linear-gradient(to right,var(--cyan) 0%,var(--cyan) var(--scrub-pct,0%),var(--border2) var(--scrub-pct,0%),var(--border2) 100%);}
+#scrubber::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;background:var(--cyan);border:none;border-radius:50%;box-shadow:0 0 6px var(--cyan-dim);margin-top:-4px;cursor:pointer;}
+#scrubber::-moz-range-track{height:4px;background:var(--border2);}
+#scrubber::-moz-range-progress{height:4px;background:var(--cyan);}
+#scrubber::-moz-range-thumb{width:12px;height:12px;background:var(--cyan);border:none;border-radius:50%;cursor:pointer;}
+/* Volume */
+.vol-compare-row{display:flex;align-items:center;gap:14px;margin-bottom:12px;}
+.vol-group{display:flex;align-items:center;gap:8px;flex:1;}
+.vol-icon{color:var(--text-dim);font-size:11px;}
+.vol-slider{flex:1;height:18px;}
+.vol-slider::-webkit-slider-runnable-track{height:3px;background:var(--border2);}
+.vol-slider::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:16px;background:var(--amber);box-shadow:0 0 5px rgba(232,162,49,.4);border:none;margin-top:-6.5px;}
+.vol-slider::-moz-range-track{height:3px;background:var(--border2);}
+.vol-slider::-moz-range-thumb{width:10px;height:16px;background:var(--amber);border:none;border-radius:0;}
+.vol-val{color:var(--amber);font-size:10px;min-width:36px;text-align:right;}
+.compare-row{display:flex;gap:8px;min-width:200px;}
+.compare-btn{flex:1;font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:7px;background:var(--bg);border:1px solid var(--border);color:var(--text-dim);cursor:pointer;text-transform:uppercase;transition:all .15s;}
+.compare-btn:hover{border-color:var(--border2);color:var(--text);}
+.compare-btn.active{border-color:var(--cyan);color:var(--cyan);background:var(--cyan-glow);}
+.compare-btn:disabled{opacity:.2;cursor:not-allowed;pointer-events:none;}
+.meter-col{display:flex;flex-direction:column;gap:6px;}
+.meter-row{display:flex;align-items:center;gap:8px;font-size:9px;}
+.meter-label{color:var(--text-dim);min-width:36px;letter-spacing:1px;}
+.meter-bar{flex:1;height:8px;background:var(--border);overflow:hidden;}
+.meter-fill{height:100%;background:linear-gradient(90deg,var(--green) 0%,var(--amber) 75%,var(--red) 100%);width:0%;transition:width .05s;}
+.meter-val{color:var(--cyan);min-width:44px;text-align:right;}
+.lufs-display{display:flex;gap:24px;padding:8px 0;border-top:1px solid var(--border);margin-top:10px;}
+.lufs-item{display:flex;flex-direction:column;gap:2px;}
+.lufs-label{font-size:8px;color:var(--text-dim);letter-spacing:2px;text-transform:uppercase;}
+.lufs-val{font-size:16px;font-family:var(--display);font-weight:200;color:var(--cyan);}
+.action-row{display:flex;gap:12px;align-items:center;margin-top:16px;}
+.btn-primary{font-family:var(--display);font-weight:400;font-size:14px;letter-spacing:5px;text-transform:uppercase;padding:14px 32px;background:transparent;border:1px solid var(--cyan);color:var(--cyan);cursor:pointer;transition:all .2s;position:relative;overflow:hidden;}
+.btn-primary::before{content:'';position:absolute;inset:0;background:var(--cyan);transform:translateX(-100%);transition:transform .2s;z-index:-1;}
+.btn-primary:hover{color:var(--bg);}
+.btn-primary:hover::before{transform:translateX(0);}
+.btn-primary:disabled{opacity:.3;cursor:not-allowed;pointer-events:none;}
+.btn-secondary{font-family:var(--mono);font-size:10px;letter-spacing:2px;text-transform:uppercase;padding:12px 20px;background:transparent;border:1px solid var(--border2);color:var(--text-dim);cursor:pointer;transition:all .15s;}
+.btn-secondary:hover{border-color:var(--cyan-dim);color:var(--text);}
+.btn-secondary:disabled{opacity:.2;cursor:not-allowed;pointer-events:none;}
+.progress-wrap{flex:1;display:flex;flex-direction:column;gap:5px;}
+.progress-bar{height:3px;background:var(--border);overflow:hidden;}
+.progress-fill{height:100%;background:var(--cyan);width:0%;transition:width .1s;box-shadow:0 0 8px var(--cyan-dim);}
+.progress-label{font-size:9px;color:var(--text-dim);letter-spacing:2px;}
+.log{background:var(--bg);border:1px solid var(--border);padding:10px 12px;height:70px;overflow-y:auto;margin-top:16px;font-size:10px;line-height:1.8;}
+.log-line{color:var(--text-dim);}
+.log-line.info{color:var(--text);}
+.log-line.ok{color:var(--green);}
+.log-line.warn{color:var(--amber);}
+.log-line span.ts{color:var(--text-dim);margin-right:8px;}
+
+/* DAW Reference Panel */
+.daw-panel{background:var(--panel);border:1px solid var(--border);margin-bottom:20px;overflow:hidden;}
+.daw-header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer;user-select:none;}
+.daw-header:hover{background:var(--bg3);}
+.daw-title{font-family:var(--display);font-weight:200;font-size:13px;letter-spacing:4px;color:var(--text-bright);text-transform:uppercase;}
+.daw-subtitle{font-size:9px;color:var(--cyan-dim);letter-spacing:2px;}
+.daw-toggle{font-size:10px;color:var(--text-dim);letter-spacing:2px;padding:3px 8px;border:1px solid var(--border);transition:all .15s;}
+.daw-body{padding:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+.daw-body.collapsed{display:none;}
+@media(max-width:700px){.daw-body{grid-template-columns:1fr 1fr;}}
+.daw-device{display:flex;flex-direction:column;gap:0;}
+.daw-device-title{font-family:var(--display);font-weight:400;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--cyan);padding:6px 8px;background:rgba(0,200,212,0.06);border:1px solid var(--border);border-bottom:none;margin-bottom:0;}
+.daw-row{display:flex;justify-content:space-between;align-items:baseline;padding:4px 8px;border:1px solid var(--border);border-top:none;gap:8px;}
+.daw-row:nth-child(odd){background:rgba(255,255,255,0.015);}
+.daw-param{font-size:9px;color:var(--text-dim);letter-spacing:1px;flex:1;}
+.daw-val{font-size:10px;color:var(--text-bright);text-align:right;white-space:nowrap;font-family:var(--mono);}
+.daw-note{grid-column:1/-1;font-size:9px;color:var(--text-dim);letter-spacing:1px;padding:8px;border:1px solid var(--border);line-height:1.7;background:rgba(0,0,0,0.2);}
+.daw-note span{color:var(--amber);}
+
+/* Instrument Chain Reference */
+.instr-panel{background:var(--panel);border:1px solid var(--border);margin-bottom:20px;overflow:hidden;}
+.instr-header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer;user-select:none;}
+.instr-header:hover{background:var(--bg3);}
+.instr-body{display:none;padding:14px;}
+.instr-body.open{display:block;}
+.instr-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
+.instr-tab{font-family:var(--mono);font-size:9px;letter-spacing:2px;text-transform:uppercase;padding:6px 12px;background:var(--bg3);border:1px solid var(--border);color:var(--text-dim);cursor:pointer;transition:all .15s;}
+.instr-tab:hover{color:var(--text);border-color:var(--border2);}
+.instr-tab.active{border-color:var(--cyan);color:var(--cyan);background:var(--cyan-glow);}
+.instr-sub-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border);}
+.instr-sub-tab{font-family:var(--mono);font-size:8px;letter-spacing:2px;text-transform:uppercase;padding:4px 10px;background:transparent;border:1px solid var(--border);color:var(--text-dim);cursor:pointer;transition:all .15s;}
+.instr-sub-tab:hover{color:var(--text);}
+.instr-sub-tab.active{border-color:var(--amber);color:var(--amber);}
+.instr-chain-bar{display:flex;flex-wrap:wrap;align-items:center;gap:0;margin-bottom:14px;padding:8px;background:var(--bg);border:1px solid var(--border);}
+.instr-chain-step{font-size:9px;letter-spacing:1px;color:var(--cyan-dim);padding:3px 7px;border:1px solid var(--border);background:rgba(0,200,212,0.05);white-space:nowrap;}
+.instr-chain-arrow{color:var(--text-dim);font-size:9px;padding:0 3px;}
+.instr-cat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+@media(max-width:800px){.instr-cat-grid{grid-template-columns:repeat(2,1fr);}}
+.instr-cat-card{border:1px solid var(--border);display:flex;flex-direction:column;}
+.instr-cat-head{padding:6px 8px;background:rgba(0,200,212,0.05);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:4px;}
+.instr-cat-name{font-family:var(--display);font-weight:400;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--text-bright);}
+.rev-badge{font-size:7px;letter-spacing:1px;padding:2px 5px;border:1px solid;text-transform:uppercase;white-space:nowrap;}
+.rev-badge.include{color:var(--green);border-color:var(--green);}
+.rev-badge.optional{color:var(--amber);border-color:var(--amber);}
+.rev-badge.bypass{color:var(--text-dim);border-color:var(--border2);}
+.rev-note{font-size:8px;color:var(--text-dim);letter-spacing:.5px;padding:3px 8px;border-top:1px solid var(--border);line-height:1.6;font-style:italic;}
+.rev-note.include{color:rgba(45,186,107,0.7);}
+.rev-note.optional{color:rgba(232,162,49,0.7);}
+.master-rev-notice{background:rgba(0,0,0,0.25);border:1px solid var(--border);padding:9px 12px;margin-bottom:12px;font-size:9px;color:var(--text-dim);letter-spacing:.5px;line-height:1.8;}
+.master-rev-notice strong{color:var(--amber);font-weight:normal;font-family:var(--display);letter-spacing:2px;font-size:10px;display:block;margin-bottom:3px;}
+.instr-notes-list{padding:6px 8px;display:flex;flex-direction:column;gap:3px;flex:1;}
+.instr-note-item{font-size:9px;color:var(--text-dim);letter-spacing:.5px;line-height:1.5;padding-left:10px;position:relative;}
+.instr-note-item::before{content:'—';position:absolute;left:0;color:var(--border2);}
+.instr-variants{padding:5px 8px;border-top:1px solid var(--border);background:rgba(0,0,0,0.15);}
+.instr-variant-item{font-size:8px;color:var(--cyan-dim);letter-spacing:.5px;line-height:1.6;padding-left:10px;position:relative;}
+.instr-variant-item::before{content:'›';position:absolute;left:0;color:var(--cyan-dim);}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="header">
+  <div>
+    <div class="logo-top">ХОЛОД</div>
+    <div class="logo-sub">Mastering Engine — v2.0</div>
+  </div>
+  <div class="header-meta">
+    <div><span class="status-dot" id="statusDot"></span><span id="statusText">STANDBY</span></div>
+    <div>Web Audio API · Offline</div>
+  </div>
+</div>
+
+<div class="drop-zone" id="dropZone">
+  <input type="file" id="fileInput" accept="audio/*">
+  <div class="drop-icon">◈</div>
+  <div class="drop-title">Drop Audio File</div>
+  <div class="drop-hint">wav · mp3 · flac · aiff · ogg — click or drag</div>
+  <div class="file-info" id="fileInfo">
+    <span class="file-name" id="fileName">—</span>
+    <span class="file-detail" id="fileDetail">—</span>
+    <span class="file-detail" id="fileDuration">—</span>
+  </div>
+</div>
+
+<div class="vis-row">
+  <div class="vis-panel">
+    <div class="vis-label"><span>WAVEFORM</span><span id="waveLabel">—</span></div>
+    <canvas id="waveformCanvas"></canvas>
+  </div>
+  <div class="vis-panel">
+    <div class="vis-label"><span>SPECTRUM</span><span>REAL-TIME</span></div>
+    <canvas id="spectrumCanvas"></canvas>
+  </div>
+</div>
+
+<div class="section-label">Style Presets</div>
+<div class="cat-tabs" id="catTabs"></div>
+<div id="catPanels"></div>
+
+<!-- Ableton Reference Panel -->
+<div class="daw-panel" id="dawPanel">
+  <div class="daw-header" onclick="toggleDAW()">
+    <div>
+      <div class="daw-title">Ableton Live — Chain Reference</div>
+      <div class="daw-subtitle" id="dawSubtitle">SELECT A PRESET TO SEE DAW SETTINGS</div>
+    </div>
+    <div class="daw-toggle" id="dawToggleBtn">EXPAND</div>
+  </div>
+  <div class="daw-body collapsed" id="dawBody"></div>
+</div>
+
+<!-- Instrument Chain Reference Panel -->
+<div class="instr-panel">
+  <div class="instr-header" onclick="toggleInstr()">
+    <div>
+      <div class="daw-title">Instrument Chain Reference</div>
+      <div class="daw-subtitle">PER-INSTRUMENT SIGNAL CHAIN — VARIES BY PRESET CATEGORY</div>
+    </div>
+    <div class="daw-toggle" id="instrToggleBtn">EXPAND</div>
+  </div>
+  <div class="instr-body" id="instrBody">
+    <div class="master-rev-notice">
+      <strong>Master Bus Reverb — General Rule</strong>
+      Reverb on the master bus is not standard mastering practice. A mastering engineer almost never adds reverb at this stage — space should be established at the mix level per instrument. The reverb in this tool is a stylistic shortcut that approximates genre aesthetics in one pass. The badges below indicate whether master reverb is appropriate for each instrument in each genre context. When marked <span style="color:var(--text-dim)">○ Bypass</span>, the instrument's frequency range, dynamic role, or the genre's spatial design makes master reverb counterproductive. When marked <span style="color:var(--amber)">◑ Optional</span>, use it only if the mix is dry and the condition noted is met.
+    </div>
+    <div class="instr-tabs" id="instrTabs"></div>
+    <div class="instr-sub-tabs" id="instrSubTabs" style="display:none;"></div>
+    <div class="instr-chain-bar" id="instrChainBar"></div>
+    <div class="instr-cat-grid" id="instrCatGrid"></div>
+  </div>
+</div>
+  <div class="control-panel">
+    <div class="panel-title">Equalizer <span class="panel-bypass" id="eqBypass" onclick="toggleBypass('eq')">BYPASS</span></div>
+    <div class="eq-bands">
+      <div class="eq-band"><div class="eq-band-label">Low Shelf</div><div class="eq-band-freq">80 Hz</div><div class="knob-row"><input type="range" class="vslider" id="eqG0" min="-12" max="12" step="0.5" value="0" oninput="updateEQ()"><div class="val-display" id="eqV0">0 dB</div></div></div>
+      <div class="eq-band"><div class="eq-band-label">Low Mid</div><div class="eq-band-freq">400 Hz</div><div class="knob-row"><input type="range" class="vslider" id="eqG1" min="-12" max="12" step="0.5" value="0" oninput="updateEQ()"><div class="val-display" id="eqV1">0 dB</div></div></div>
+      <div class="eq-band"><div class="eq-band-label">High Mid</div><div class="eq-band-freq">2.5 kHz</div><div class="knob-row"><input type="range" class="vslider" id="eqG2" min="-12" max="12" step="0.5" value="0" oninput="updateEQ()"><div class="val-display" id="eqV2">0 dB</div></div></div>
+      <div class="eq-band"><div class="eq-band-label">High Shelf</div><div class="eq-band-freq">10 kHz</div><div class="knob-row"><input type="range" class="vslider" id="eqG3" min="-12" max="12" step="0.5" value="0" oninput="updateEQ()"><div class="val-display" id="eqV3">0 dB</div></div></div>
+    </div>
+  </div>
+  <div class="control-panel">
+    <div class="panel-title">Compressor <span class="panel-bypass" id="compBypass" onclick="toggleBypass('comp')">BYPASS</span></div>
+    <div class="param-row"><span class="param-label">Threshold</span><input type="range" class="hslider" id="compThresh" min="-40" max="0" step="1" value="-18" oninput="updateComp()"><span class="param-val" id="compThreshV">-18 dB</span></div>
+    <div class="param-row"><span class="param-label">Ratio</span><input type="range" class="hslider" id="compRatio" min="1" max="20" step="0.5" value="4" oninput="updateComp()"><span class="param-val" id="compRatioV">4:1</span></div>
+    <div class="param-row"><span class="param-label">Attack</span><input type="range" class="hslider" id="compAttack" min="1" max="200" step="1" value="30" oninput="updateComp()"><span class="param-val" id="compAttackV">30 ms</span></div>
+    <div class="param-row"><span class="param-label">Release</span><input type="range" class="hslider" id="compRelease" min="50" max="1000" step="10" value="250" oninput="updateComp()"><span class="param-val" id="compReleaseV">250 ms</span></div>
+    <div class="param-row"><span class="param-label">Makeup</span><input type="range" class="hslider" id="compMakeup" min="0" max="12" step="0.5" value="3" oninput="updateComp()"><span class="param-val" id="compMakeupV">+3 dB</span></div>
+  </div>
+  <div class="control-panel">
+    <div class="panel-title">Reverb / Space <span class="panel-bypass" id="revBypass" onclick="toggleBypass('rev')">BYPASS</span></div>
+    <div class="param-row"><span class="param-label">Size</span><input type="range" class="hslider" id="revSize" min="0.1" max="6" step="0.1" value="1.5" oninput="updateReverb()"><span class="param-val" id="revSizeV">1.5 s</span></div>
+    <div class="param-row"><span class="param-label">Decay</span><input type="range" class="hslider" id="revDecay" min="0.1" max="0.99" step="0.01" value="0.5" oninput="updateReverb()"><span class="param-val" id="revDecayV">0.50</span></div>
+    <div class="param-row"><span class="param-label">Mix (Wet)</span><input type="range" class="hslider" id="revMix" min="0" max="1" step="0.01" value="0.15" oninput="updateReverb()"><span class="param-val" id="revMixV">15%</span></div>
+    <div class="param-row"><span class="param-label">Pre-Delay</span><input type="range" class="hslider" id="revPreDelay" min="0" max="100" step="1" value="20" oninput="updateReverb()"><span class="param-val" id="revPreDelayV">20 ms</span></div>
+    <div class="param-row"><span class="param-label">Damping</span><input type="range" class="hslider" id="revDamp" min="0" max="1" step="0.01" value="0.4" oninput="updateReverb()"><span class="param-val" id="revDampV">0.40</span></div>
+  </div>
+  <div class="control-panel">
+    <div class="panel-title">Width / Saturation / Limiter</div>
+    <div class="param-row"><span class="param-label">Stereo W.</span><input type="range" class="hslider" id="stereoWidth" min="0" max="2" step="0.05" value="1" oninput="updateStereo()"><span class="param-val" id="stereoWidthV">100%</span></div>
+    <div class="param-row"><span class="param-label">Saturation</span><input type="range" class="hslider" id="satDrive" min="0" max="1" step="0.01" value="0" oninput="updateSaturation()"><span class="param-val" id="satDriveV">0%</span></div>
+    <div class="param-row"><span class="param-label">Sat Tone</span><input type="range" class="hslider" id="satTone" min="0" max="1" step="0.01" value="0.5" oninput="updateSaturation()"><span class="param-val" id="satToneV">Mid</span></div>
+    <div class="divider"></div>
+    <div class="param-row"><span class="param-label">Lim. Ceiling</span><input type="range" class="hslider" id="limCeiling" min="-6" max="-0.1" step="0.1" value="-1" oninput="updateLimiter()"><span class="param-val" id="limCeilingV">-1.0 dB</span></div>
+    <div class="param-row"><span class="param-label">Output Gain</span><input type="range" class="hslider" id="outputGain" min="-12" max="6" step="0.5" value="0" oninput="updateOutputGain()"><span class="param-val" id="outputGainV">0 dB</span></div>
+  </div>
+</div>
+
+<div class="full-panel">
+  <div class="panel-title" style="margin-bottom:12px;">Monitor &amp; Meters</div>
+  <div class="transport-top">
+    <button class="transport-btn" id="playBtn" onclick="togglePlay()" disabled>▶ PLAY</button>
+    <button class="transport-btn" id="stopBtn" onclick="stopPlay()" disabled>■ STOP</button>
+    <span class="transport-time" id="transportTime">0:00 / 0:00</span>
+  </div>
+  <!-- Scrubber -->
+  <div class="scrubber-wrap">
+    <input type="range" id="scrubber" min="0" max="1000" step="1" value="0" disabled>
+  </div>
+  <!-- Volume + Compare -->
+  <div class="vol-compare-row">
+    <div class="vol-group">
+      <span class="vol-icon">◁</span>
+      <input type="range" class="vol-slider" id="volumeSlider" min="0" max="1.5" step="0.01" value="1" oninput="onVolumeChange()">
+      <span class="vol-val" id="volumeVal">100%</span>
+    </div>
+    <div class="compare-row">
+      <button class="compare-btn active" id="cmpDry" disabled>DRY</button>
+      <button class="compare-btn" id="cmpWet" disabled>MASTERED</button>
+    </div>
+  </div>
+  <div class="meter-col">
+    <div class="meter-row"><span class="meter-label">IN L</span><div class="meter-bar"><div class="meter-fill" id="mInL"></div></div><span class="meter-val" id="mInLv">-∞</span></div>
+    <div class="meter-row"><span class="meter-label">IN R</span><div class="meter-bar"><div class="meter-fill" id="mInR"></div></div><span class="meter-val" id="mInRv">-∞</span></div>
+    <div class="meter-row"><span class="meter-label">OUT L</span><div class="meter-bar"><div class="meter-fill" id="mOutL"></div></div><span class="meter-val" id="mOutLv">-∞</span></div>
+    <div class="meter-row"><span class="meter-label">OUT R</span><div class="meter-bar"><div class="meter-fill" id="mOutR"></div></div><span class="meter-val" id="mOutRv">-∞</span></div>
+  </div>
+  <div class="lufs-display">
+    <div class="lufs-item"><span class="lufs-label">Integrated LUFS</span><span class="lufs-val" id="lufsInt">—</span></div>
+    <div class="lufs-item"><span class="lufs-label">Peak dBFS</span><span class="lufs-val" id="lufsPeak">—</span></div>
+    <div class="lufs-item"><span class="lufs-label">Dynamic Range</span><span class="lufs-val" id="lufsDR">—</span></div>
+    <div class="lufs-item"><span class="lufs-label">Preset</span><span class="lufs-val" id="activePresetName" style="font-size:12px;letter-spacing:3px;">—</span></div>
+  </div>
+</div>
+
+<div class="action-row">
+  <button class="btn-primary" id="masterBtn" onclick="startMastering()" disabled>Master Track</button>
+  <button class="btn-secondary" id="downloadBtn" onclick="downloadMastered()" disabled>↓ Export WAV</button>
+  <div class="progress-wrap">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-label" id="progressLabel">WAITING FOR INPUT</div>
+  </div>
+</div>
+<div class="log" id="log"></div>
+</div>
+
+<script>
+const CATS = [
+  { id:'soviet', label:'Soviet / Post-Punk', presets:{
+    'soviet-wave':{ name:'Soviet Wave', tag:'Molchat / Ploho', eq:[4,-3,-2,-2], comp:{t:-20,r:4,a:40,rl:300,m:4}, rev:{sz:3.5,dc:0.72,mx:0.28,pd:30,dm:0.35}, sw:1.1, sd:0.12, st:0.35, lc:-1.0, og:0, desc:'Cold hall reverb, bass-forward, hollow mid scoop. Minsk concrete aesthetic.' },
+    'kino-era':{ name:'Kino Era', tag:'80s Soviet', eq:[3,-2,-4,0], comp:{t:-18,r:3,a:60,rl:400,m:3}, rev:{sz:2.5,dc:0.58,mx:0.22,pd:18,dm:0.5}, sw:0.95, sd:0.22, st:0.3, lc:-1.5, og:0, desc:'Warm analog tape saturation, perestroika-era lo-fi warmth. After Tsoi, DDT.' },
+    'minsk-heavy':{ name:'Minsk Heavy', tag:'Dense / Dark', eq:[5,-4,-1,-3], comp:{t:-24,r:6,a:25,rl:220,m:6}, rev:{sz:4.0,dc:0.78,mx:0.32,pd:12,dm:0.28}, sw:1.15, sd:0.18, st:0.25, lc:-0.8, og:1, desc:'Denser, more compressed. Etazhi-era heavy bottom end with long reverb decay.' }
+  }},
+  { id:'coldwave', label:'Cold Wave', presets:{
+    'cold-wave':{ name:'Cold Wave', tag:'Dark / Industrial', eq:[3,-4,1,-3], comp:{t:-22,r:5,a:20,rl:200,m:5}, rev:{sz:2.5,dc:0.65,mx:0.22,pd:15,dm:0.5}, sw:1.2, sd:0.2, st:0.25, lc:-1.5, og:0, desc:'Harder compression, industrial edge, trimmed highs. Borghesia / Front 242.' },
+    'new-order-esque':{ name:'New Order', tag:'Danceable Dark', eq:[4,-2,2,-1], comp:{t:-16,r:4,a:15,rl:160,m:4}, rev:{sz:1.8,dc:0.52,mx:0.16,pd:20,dm:0.55}, sw:1.25, sd:0.08, st:0.55, lc:-1.0, og:0, desc:'Punchy kick-forward, bright pads, dance-floor ready. Power, Corruption & Lies era.' },
+    'deathrock':{ name:'Deathrock', tag:'Chaotic / Dirty', eq:[2,-5,3,-4], comp:{t:-26,r:7,a:10,rl:150,m:7}, rev:{sz:3.0,dc:0.7,mx:0.25,pd:8,dm:0.4}, sw:1.1, sd:0.3, st:0.2, lc:-1.2, og:0, desc:'Gritty, chaotic, lo-fi aggression. Christian Death / 45 Grave territory.' }
+  }},
+  { id:'shoegaze', label:'Shoegaze', presets:{
+    'shoegaze':{ name:'Shoegaze', tag:'Wall of Sound', eq:[2,-1,-3,2], comp:{t:-16,r:3,a:60,rl:400,m:3}, rev:{sz:5.5,dc:0.88,mx:0.42,pd:5,dm:0.15}, sw:1.5, sd:0.35, st:0.6, lc:-1.0, og:-1, desc:'Massive reverb tail, wide image, soft saturation. MBV / Slowdive.' },
+    'dream-pop':{ name:'Dream Pop', tag:'Airy / Bright', eq:[1,0,-2,3], comp:{t:-14,r:2.5,a:80,rl:500,m:2}, rev:{sz:4.5,dc:0.82,mx:0.35,pd:25,dm:0.2}, sw:1.4, sd:0.1, st:0.7, lc:-1.5, og:0, desc:'Brighter, airier. Beach House / Mazzy Star register.' },
+    'noise-gazer':{ name:'Noise Gazer', tag:'Blown Out', eq:[3,-2,-4,4], comp:{t:-20,r:5,a:30,rl:300,m:6}, rev:{sz:6.0,dc:0.92,mx:0.48,pd:3,dm:0.08}, sw:1.6, sd:0.55, st:0.5, lc:-0.5, og:-2, desc:'Maximum saturation and reverb. Loveless-era blown-out feedback sound.' }
+  }},
+  { id:'gothic', label:'Goth / Darkwave', presets:{
+    'goth-rock':{ name:'Goth Rock', tag:'Bauhaus / Sisters', eq:[5,-2,0,-4], comp:{t:-18,r:6,a:15,rl:180,m:5}, rev:{sz:2.8,dc:0.6,mx:0.2,pd:25,dm:0.45}, sw:1.05, sd:0.18, st:0.3, lc:-0.5, og:1, desc:'Heavy bass shelf, punchy compression, dramatic depth. Bauhaus / Sisters of Mercy.' },
+    'darkwave':{ name:'Darkwave', tag:'Synth-Dark', eq:[4,-3,1,-2], comp:{t:-20,r:4,a:35,rl:260,m:4}, rev:{sz:3.2,dc:0.68,mx:0.24,pd:22,dm:0.38}, sw:1.15, sd:0.14, st:0.35, lc:-1.0, og:0, desc:'Synth-heavy, textured. She Past Away / Lebanon Hanover register.' },
+    'ethereal':{ name:'Ethereal', tag:'Cocteau / 4AD', eq:[0,0,-4,2], comp:{t:-14,r:2,a:100,rl:600,m:2}, rev:{sz:5.0,dc:0.85,mx:0.38,pd:35,dm:0.22}, sw:1.35, sd:0.06, st:0.65, lc:-2.0, og:0, desc:'Lush reverb, gentle compression, shimmer. Cocteau Twins / Dead Can Dance.' }
+  }},
+  { id:'minimal', label:'Minimal Synth', presets:{
+    'minimal-synth':{ name:'Minimal Synth', tag:'Clinical / Cold', eq:[1,-5,2,1], comp:{t:-14,r:3,a:10,rl:150,m:2}, rev:{sz:1.2,dc:0.45,mx:0.1,pd:8,dm:0.7}, sw:0.9, sd:0.05, st:0.5, lc:-1.0, og:0, desc:'Tight, clinical, near-dry. Suicide / Cabaret Voltaire.' },
+    'italo-dark':{ name:'Italo Dark', tag:'80s Euro', eq:[4,-1,3,0], comp:{t:-16,r:3.5,a:12,rl:130,m:3}, rev:{sz:1.5,dc:0.5,mx:0.14,pd:12,dm:0.6}, sw:1.1, sd:0.12, st:0.5, lc:-1.0, og:0, desc:'Warm bass, punchy synths, glossy 80s Italian sheen. Valerie Dore / Koto.' },
+    'ostgut':{ name:'Ostgut', tag:'Techno-Adjacent', eq:[6,-6,4,-2], comp:{t:-28,r:8,a:5,rl:100,m:8}, rev:{sz:0.8,dc:0.38,mx:0.08,pd:5,dm:0.75}, sw:0.85, sd:0.25, st:0.4, lc:-0.3, og:2, desc:'Hyper-compressed, aggressive sub, minimal room. Industrial techno aesthetics.' }
+  }},
+  { id:'hiphop', label:'Rap / Hip Hop', presets:{
+    'trap-modern':{ name:'Modern Trap', tag:'Sub-Heavy', eq:[8,-2,-1,2], comp:{t:-16,r:5,a:8,rl:120,m:4}, rev:{sz:1.2,dc:0.42,mx:0.12,pd:10,dm:0.65}, sw:1.2, sd:0.08, st:0.45, lc:-0.5, og:1, desc:'Massive 808 sub shelf, tight hi-hat brightness, punchy kick. Modern ATL trap.' },
+    'boom-bap':{ name:'Boom Bap', tag:'NY Classic', eq:[5,2,1,-1], comp:{t:-22,r:6,a:20,rl:200,m:5}, rev:{sz:0.9,dc:0.35,mx:0.09,pd:6,dm:0.72}, sw:0.95, sd:0.2, st:0.4, lc:-1.0, og:0, desc:'Punchy, mid-forward, vinyl saturation. 90s NY: Premier / Pete Rock register.' },
+    'lo-fi-hh':{ name:'Lo-Fi HH', tag:'Chill / Dusty', eq:[4,3,-2,-3], comp:{t:-18,r:4,a:35,rl:280,m:4}, rev:{sz:1.8,dc:0.55,mx:0.18,pd:15,dm:0.55}, sw:0.85, sd:0.38, st:0.35, lc:-2.0, og:-1, desc:'Warm tape saturation, dusty low-mids, reduced dynamics. Nujabes / J Dilla.' },
+    'cloud-rap':{ name:'Cloud Rap', tag:'Hazy / Wide', eq:[6,-1,-3,1], comp:{t:-14,r:3,a:50,rl:350,m:3}, rev:{sz:3.0,dc:0.65,mx:0.25,pd:20,dm:0.4}, sw:1.3, sd:0.1, st:0.55, lc:-1.2, og:0, desc:'Sub-forward, hazy reverb, wide stereo. Bones / Yung Lean aesthetic.' }
+  }},
+  { id:'ambient', label:'Ambient / Downtempo', presets:{
+    'eno-ambient':{ name:'Eno Ambient', tag:'Pure Space', eq:[-2,0,-3,1], comp:{t:-10,r:1.5,a:200,rl:800,m:1}, rev:{sz:6.0,dc:0.95,mx:0.55,pd:60,dm:0.1}, sw:1.45, sd:0.02, st:0.6, lc:-3.0, og:0, desc:'Maximum space, minimal compression. Designed for air and stillness. Ambient 1.' },
+    'dark-ambient':{ name:'Dark Ambient', tag:'Drone / Dense', eq:[4,-1,-4,-2], comp:{t:-12,r:2,a:150,rl:700,m:2}, rev:{sz:5.5,dc:0.9,mx:0.45,pd:40,dm:0.18}, sw:1.3, sd:0.15, st:0.25, lc:-2.5, og:0, desc:"Deep bass drone, long dark tail, slight saturation. Lustmord / Raison d'etre." },
+    'trip-hop':{ name:'Trip Hop', tag:'Bristol Sound', eq:[5,1,-2,0], comp:{t:-18,r:4,a:40,rl:350,m:4}, rev:{sz:2.8,dc:0.62,mx:0.22,pd:18,dm:0.45}, sw:1.15, sd:0.22, st:0.4, lc:-1.5, og:0, desc:'Warm sub, mid groove, cinematic depth. Massive Attack / Portishead / Tricky.' },
+    'downtempo':{ name:'Downtempo', tag:'Organic / Warm', eq:[3,2,-1,-1], comp:{t:-16,r:3,a:60,rl:450,m:3}, rev:{sz:3.5,dc:0.72,mx:0.28,pd:30,dm:0.35}, sw:1.2, sd:0.15, st:0.5, lc:-2.0, og:0, desc:'Organic warmth, wide pad space, tasteful bass. Thievery Corporation / Bonobo.' },
+    'drone-field':{ name:'Drone / Field', tag:'Textural', eq:[-3,0,-5,2], comp:{t:-8,r:1.3,a:300,rl:1000,m:1}, rev:{sz:6.0,dc:0.97,mx:0.65,pd:80,dm:0.05}, sw:1.55, sd:0.04, st:0.7, lc:-4.0, og:0, desc:'Almost pure reverb, ultra-sparse dynamics. Field recording / drone textures.' }
+  }},
+  { id:'ref', label:'Reference', presets:{
+    'flat':{ name:'Flat', tag:'Reference', eq:[0,0,0,0], comp:{t:-12,r:2,a:30,rl:250,m:1}, rev:{sz:1.0,dc:0.4,mx:0.05,pd:10,dm:0.6}, sw:1.0, sd:0, st:0.5, lc:-0.3, og:0, desc:'Neutral mastering chain with gentle limiting only. Use as A/B reference.' }
+  }}
+];
+
+let activePreset='soviet-wave', activeCat='soviet';
+let bypasses={eq:false,comp:false,rev:false};
+let audioCtx=null, audioBuffer=null, masteredBuffer=null;
+let sourceNode=null, gainNode=null;
+let isPlaying=false, compareMode='dry';
+let playStartTime=0, playOffset=0, meterAnimFrame=null, isScrubbing=false;
+let dawExpanded=false;
+
+function getAllPresets(){const m={};CATS.forEach(c=>Object.assign(m,c.presets));return m;}
+
+// Build UI
+(function buildUI(){
+  const tabs=document.getElementById('catTabs'), panels=document.getElementById('catPanels');
+  CATS.forEach(cat=>{
+    const tab=document.createElement('button');
+    tab.className='cat-tab'+(cat.id===activeCat?' active':'');
+    tab.textContent=cat.label; tab.onclick=()=>switchCat(cat.id);
+    tabs.appendChild(tab);
+    const panel=document.createElement('div');
+    panel.className='cat-panel'+(cat.id===activeCat?' active':'');
+    panel.id='cp-'+cat.id;
+    const grid=document.createElement('div');grid.className='presets-grid';
+    Object.entries(cat.presets).forEach(([key,p])=>{
+      const btn=document.createElement('button');
+      btn.className='preset-btn'+(key===activePreset?' active':'');
+      btn.id='pb-'+key;
+      btn.innerHTML='<span class="preset-name">'+p.name+'</span><span class="preset-tag">'+p.tag+'</span>';
+      btn.onclick=()=>applyPreset(key);
+      grid.appendChild(btn);
+    });
+    panel.appendChild(grid); panels.appendChild(panel);
+  });
+})();
+
+function switchCat(id){
+  activeCat=id;
+  document.querySelectorAll('.cat-tab').forEach((t,i)=>t.classList.toggle('active',CATS[i].id===id));
+  document.querySelectorAll('.cat-panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('cp-'+id).classList.add('active');
+}
+
+function applyPreset(key,silent){
+  const p=getAllPresets()[key]; if(!p)return;
+  activePreset=key;
+  document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+  const pb=document.getElementById('pb-'+key); if(pb)pb.classList.add('active');
+  p.eq.forEach((g,i)=>{document.getElementById('eqG'+i).value=g;document.getElementById('eqV'+i).textContent=(g>0?'+':'')+g+' dB';});
+  const C=p.comp;
+  document.getElementById('compThresh').value=C.t; document.getElementById('compThreshV').textContent=C.t+' dB';
+  document.getElementById('compRatio').value=C.r; document.getElementById('compRatioV').textContent=C.r+':1';
+  document.getElementById('compAttack').value=C.a; document.getElementById('compAttackV').textContent=C.a+' ms';
+  document.getElementById('compRelease').value=C.rl; document.getElementById('compReleaseV').textContent=C.rl+' ms';
+  document.getElementById('compMakeup').value=C.m; document.getElementById('compMakeupV').textContent='+'+C.m+' dB';
+  const R=p.rev;
+  document.getElementById('revSize').value=R.sz; document.getElementById('revSizeV').textContent=R.sz.toFixed(1)+' s';
+  document.getElementById('revDecay').value=R.dc; document.getElementById('revDecayV').textContent=R.dc.toFixed(2);
+  document.getElementById('revMix').value=R.mx; document.getElementById('revMixV').textContent=Math.round(R.mx*100)+'%';
+  document.getElementById('revPreDelay').value=R.pd; document.getElementById('revPreDelayV').textContent=R.pd+' ms';
+  document.getElementById('revDamp').value=R.dm; document.getElementById('revDampV').textContent=R.dm.toFixed(2);
+  document.getElementById('stereoWidth').value=p.sw; document.getElementById('stereoWidthV').textContent=Math.round(p.sw*100)+'%';
+  document.getElementById('satDrive').value=p.sd; document.getElementById('satDriveV').textContent=Math.round(p.sd*100)+'%';
+  document.getElementById('satTone').value=p.st; document.getElementById('satToneV').textContent=p.st<=0.33?'Dark':p.st<=0.66?'Mid':'Bright';
+  document.getElementById('limCeiling').value=p.lc; document.getElementById('limCeilingV').textContent=p.lc.toFixed(1)+' dB';
+  document.getElementById('outputGain').value=p.og; document.getElementById('outputGainV').textContent=(p.og>0?'+':'')+p.og+' dB';
+  document.getElementById('activePresetName').textContent=p.name.toUpperCase();
+  renderDAWPanel(p, key);
+  if(!silent) log('Preset: '+p.name+' — '+p.desc,'info');
+}
+
+applyPreset('soviet-wave',true);
+
+// Param UI
+function updateEQ(){[0,1,2,3].forEach(i=>{const g=parseFloat(document.getElementById('eqG'+i).value);document.getElementById('eqV'+i).textContent=(g>0?'+':'')+g+' dB';});}
+function updateComp(){document.getElementById('compThreshV').textContent=document.getElementById('compThresh').value+' dB';document.getElementById('compRatioV').textContent=document.getElementById('compRatio').value+':1';document.getElementById('compAttackV').textContent=document.getElementById('compAttack').value+' ms';document.getElementById('compReleaseV').textContent=document.getElementById('compRelease').value+' ms';document.getElementById('compMakeupV').textContent='+'+document.getElementById('compMakeup').value+' dB';}
+function updateReverb(){document.getElementById('revSizeV').textContent=parseFloat(document.getElementById('revSize').value).toFixed(1)+' s';document.getElementById('revDecayV').textContent=parseFloat(document.getElementById('revDecay').value).toFixed(2);document.getElementById('revMixV').textContent=Math.round(parseFloat(document.getElementById('revMix').value)*100)+'%';document.getElementById('revPreDelayV').textContent=document.getElementById('revPreDelay').value+' ms';document.getElementById('revDampV').textContent=parseFloat(document.getElementById('revDamp').value).toFixed(2);}
+function updateStereo(){document.getElementById('stereoWidthV').textContent=Math.round(parseFloat(document.getElementById('stereoWidth').value)*100)+'%';}
+function updateSaturation(){document.getElementById('satDriveV').textContent=Math.round(parseFloat(document.getElementById('satDrive').value)*100)+'%';const t=parseFloat(document.getElementById('satTone').value);document.getElementById('satToneV').textContent=t<=0.33?'Dark':t<=0.66?'Mid':'Bright';}
+function updateLimiter(){document.getElementById('limCeilingV').textContent=parseFloat(document.getElementById('limCeiling').value).toFixed(1)+' dB';}
+function updateOutputGain(){const v=parseFloat(document.getElementById('outputGain').value);document.getElementById('outputGainV').textContent=(v>0?'+':'')+v+' dB';}
+function toggleBypass(k){bypasses[k]=!bypasses[k];document.getElementById(k+'Bypass').classList.toggle('active',bypasses[k]);}
+
+// DAW Panel
+function toggleDAW(){
+  dawExpanded=!dawExpanded;
+  document.getElementById('dawBody').classList.toggle('collapsed',!dawExpanded);
+  document.getElementById('dawToggleBtn').textContent=dawExpanded?'COLLAPSE':'EXPAND';
+}
+
+function renderDAWPanel(p, key){
+  document.getElementById('dawSubtitle').textContent=p.name.toUpperCase()+' — CHAIN: EQ Eight → Glue Compressor → Saturator → Reverb → Utility → Limiter';
+  const body=document.getElementById('dawBody');
+  body.innerHTML='';
+
+  // Derived Ableton values — calibrated against confirmed soviet-wave and kino-era values
+  const eq=p.eq;
+
+  // Glue Compressor: snap attack to nearest Glue fixed option (0.1, 1, 3, 10, 30, 100 ms)
+  const glueOptions=[0.1,1,3,10,30,100];
+  const glueAtk=glueOptions.reduce((a,b)=>Math.abs(b-p.comp.a)<Math.abs(a-p.comp.a)?b:a);
+
+  // Saturator Drive: sd*28 → soviet(0.12)=3.4dB, kino(0.22)=6.2dB ✓
+  const satDriveDb=(p.sd*28).toFixed(1);
+  // Saturator Dry/Wet: sd*115+6 → soviet=19.8%≈20%, kino=31.3%≈32% ✓
+  const satWet=p.sd===0?0:Math.round(p.sd*115+6);
+  // Saturator Output: 0dB when drive low, compensate above sd=0.15
+  const satOutputDb=p.sd<=0.15?'0.0':(-((p.sd-0.15)*21)).toFixed(1);
+  // Saturator Frequency: lookup calibrated to soviet(st=0.35)=2.00kHz, kino(st=0.30)=1.20kHz
+  function satFreqLookup(st){
+    if(st<=0.12)return'500 Hz';
+    if(st<=0.22)return'700 Hz';
+    if(st<=0.28)return'950 Hz';
+    if(st<=0.32)return'1.20 kHz';
+    if(st<=0.37)return'2.00 kHz';
+    if(st<=0.43)return'2.50 kHz';
+    if(st<=0.49)return'3.20 kHz';
+    if(st<=0.56)return'4.00 kHz';
+    if(st<=0.63)return'4.80 kHz';
+    if(st<=0.72)return'5.50 kHz';
+    return'7.00 kHz';
+  }
+  const satFreqStr=satFreqLookup(p.st);
+  const satWidthPct=Math.round(40+p.st*80)+'%';
+
+  // Reverb Size: power fit → soviet(sz=3.5)=75, kino(sz=2.5)=62 ✓
+  const revSize=Math.min(100,Math.round(36.9*Math.pow(p.rev.sz,0.566)));
+  // Reverb Hi Damping freq: linear fit → soviet(dm=0.35)=5.80kHz, kino(dm=0.50)=4.20kHz ✓
+  const revHiRaw=Math.max(800,Math.min(8000,Math.round(9533-p.rev.dm*10667)));
+  const revHighStr=revHiRaw>=1000?(revHiRaw/1000).toFixed(2)+' kHz':revHiRaw+' Hz';
+  // Reverb Lo Damping: soviet(dm=0.35)=280Hz, kino(dm=0.50)=320Hz ✓
+  const revLowHz=Math.round(180+p.rev.dm*280);
+  // Reverb Diffusion: soviet(dm=0.35)=60%, kino(dm=0.50)=50% ✓
+  const revDiffusion=Math.max(10,Math.round(80-p.rev.dm*60))+'%';
+  // Reverb Scale: soviet(dc=0.72)=41%≈40%, kino(dc=0.58)=37%≈35% ✓
+  const revScale=Math.round(20+p.rev.dc*30)+'%';
+  // Reverb ER Amount: soviet(mx=0.28)≈17, kino(mx=0.22)≈13
+  const revER=(p.rev.mx*60).toFixed(2);
+  const revWet=Math.round(p.rev.mx*100);
+
+  const devices=[
+    {
+      title:'EQ Eight',
+      rows:[
+        ['Mode','Stereo'],
+        ['Band 1 — Low Shelf','80 Hz, '+(eq[0]>0?'+':'')+eq[0]+' dB, Q 0.70'],
+        ['Band 2 — Bell','400 Hz, '+(eq[1]>0?'+':'')+eq[1]+' dB, Q 1.40'],
+        ['Band 3 — Bell','2.5 kHz, '+(eq[2]>0?'+':'')+eq[2]+' dB, Q 1.40'],
+        ['Band 4 — High Shelf','10 kHz, '+(eq[3]>0?'+':'')+eq[3]+' dB, Q 0.70'],
+        ['Oversampling','Off'],
+      ]
+    },
+    {
+      title:'Glue Compressor',
+      rows:[
+        ['Threshold',p.comp.t+' dB'],
+        ['Ratio',p.comp.r+':1'],
+        ['Attack',glueAtk+' ms'],
+        ['Release','Auto'],
+        ['Makeup','+'+p.comp.m+' dB'],
+        ['Soft Clip','Off'],
+        ['Dry/Wet','100%'],
+      ]
+    },
+    {
+      title:'Saturator',
+      rows:[
+        ['Type','Soft Sine'],
+        ['Color','On'],
+        ['Drive',satDriveDb+' dB'],
+        ['Output',satOutputDb+' dB'],
+        ['Dry/Wet',satWet+'%'],
+        ['Frequency',satFreqStr],
+        ['Width',satWidthPct],
+        ['Amt Lo / Amt Hi','0% / 0%'],
+      ]
+    },
+    {
+      title:'Reverb',
+      rows:[
+        ['Predelay',p.rev.pd+' ms'],
+        ['Size',revSize+'.00'],
+        ['Decay',p.rev.sz.toFixed(2)+' s'],
+        ['ER Amount',revER],
+        ['ER Spin','On'],
+        ['ER Smooth','Fast'],
+        ['Hi Damping',revHighStr+' / Q 0.70'],
+        ['Lo Damping',revLowHz+' Hz / Q 0.75'],
+        ['Diffusion',revDiffusion],
+        ['Scale',revScale],
+        ['Stereo',Math.round(Math.min(100,p.sw*95))+'.00'],
+        ['Density','Low'],
+        ['Dry/Wet',revWet+'%'],
+      ]
+    },
+    {
+      title:'Utility',
+      rows:[
+        ['Stereo Width',Math.round(p.sw*100)+'%'],
+        ['Bass Mono Below','120 Hz — On'],
+        ['Gain','0.0 dB'],
+        ['DC','Off'],
+      ]
+    },
+    {
+      title:'Limiter',
+      rows:[
+        ['Ceiling',p.lc.toFixed(1)+' dB'],
+        ['Lookahead','3 ms'],
+        ['True Peak','On'],
+        ['Release','Auto'],
+        ['Output Gain',(p.og>0?'+':'')+p.og+' dB'],
+      ]
+    },
+  ];
+
+  devices.forEach(dev=>{
+    const col=document.createElement('div');
+    col.className='daw-device';
+    const title=document.createElement('div');
+    title.className='daw-device-title';
+    title.textContent=dev.title;
+    col.appendChild(title);
+    dev.rows.forEach(([param,val])=>{
+      const row=document.createElement('div');
+      row.className='daw-row';
+      row.innerHTML='<span class="daw-param">'+param+'</span><span class="daw-val">'+val+'</span>';
+      col.appendChild(row);
+    });
+    body.appendChild(col);
+  });
+
+  // Note
+  const note=document.createElement('div');
+  note.className='daw-note';
+  note.innerHTML='<span>Chain order:</span> EQ Eight → Glue Compressor → Saturator → Reverb → Utility → Limiter. '
+    +'Group all devices into an Audio Effect Rack and save as <span>'+p.name.replace(/\s+/g,'_')+'_master.adg</span>. '
+    +'<span>Reverb upgrade:</span> swap stock Reverb for Valhalla Vintage Verb (Plate or Room algorithm) for significantly better early reflections. '
+    +'<span>Limiter upgrade:</span> Fabfilter Pro-L2 (Transparent or Aggressive) for cleaner brickwall behavior. '
+    +'<span>LUFS target:</span> -14 LUFS integrated for Spotify / Apple Music normalization.';
+  body.appendChild(note);
+
+  // Auto-expand on first preset selection
+  if(!dawExpanded){
+    dawExpanded=true;
+    body.classList.remove('collapsed');
+    document.getElementById('dawToggleBtn').textContent='COLLAPSE';
+  }
+}
+
+// ─── INSTRUMENT CHAIN DATA ────────────────────────────────────────────────────
+const CAT_LABELS={'soviet':'Soviet / Post-Punk','coldwave':'Cold Wave','shoegaze':'Shoegaze','gothic':'Goth / Darkwave','minimal':'Minimal Synth','hiphop':'Rap / Hip Hop','ambient':'Ambient / Downtempo','ref':'Reference'};
+
+const INSTR_DATA={
+  pads:{label:'Synth Pads',chain:['HP 180Hz','Chorus/Ensemble','Reverb Send','Compressor','EQ','Utility Width'],
+    cats:{
+      soviet:{rev:'include',notes:['Hall algorithm 2-4s, 30-45% wet — space lives at track level here','Width 130-150%, pads own the sides not the center','Slow attack comp 80-120ms, let pads breathe','Cut ~400Hz if congested'],vars:['Kino Era: reverb 20-25%, add tape sat Drive 2-3dB instead','Minsk Heavy: 5:1 comp, cut 300-500Hz harder for dense mix']},
+      coldwave:{rev:'optional',notes:['Tighter reverb 0.8-1.5s if used at all','Cut 400Hz aggressively','Boost 6-8kHz for icy sheen','Heavier comp than post-punk pads']},
+      shoegaze:{rev:'bypass',notes:['Massive reverb at track level — Valhalla Shimmer recommended','HP generously, pad is texture not a note','Width extreme, pad IS the sonic field','Dream Pop: more tonal, less textural']},
+      gothic:{rev:'optional',notes:['Low-pass at 6-8kHz for dead airless quality','Wide, dark character','Ethereal: extreme reverb, pads dissolve into infinite tail']},
+      minimal:{rev:'bypass',notes:['Short reverb only 0.5-0.8s if used','Mono or narrow stereo','Minimal or absent in stark arrangements']},
+      hiphop:{rev:'bypass',notes:['Cloud Rap / Lo-Fi: warm reverb track level 1.5-3s, LP 8kHz','Trap: HP shimmer texture only, cut below 3kHz','Boom Bap: chopped samples with vinyl saturation']},
+      ambient:{rev:'bypass',notes:['Primary instrument — reverb IS the composition','Layer multiple pads at different reverb sizes for depth','Automate filter cutoff for movement without rhythm','Drone/Field: no attack, only sustained infinite texture']},
+      ref:{rev:'optional',notes:['Apply per-genre conventions','Use to A/B pad placement in the mix']},
+    }
+  },
+  guitar:{label:'Guitar',chain:['Amp Sim / Cab','HP 100Hz','LP 10-12kHz','EQ','Compressor','Reverb','Delay','Chorus','Utility'],
+    cats:{
+      soviet:{rev:'include',notes:['Hall/room 1.5-3s, 20-35% wet — reverb tail IS the sound','Cut 200-300Hz -3 to -5dB for boxiness','Presence +2dB at 2-3kHz for definition','Quarter/dotted-8th delay at tempo 15-25%, HP 300Hz','CE-2 style chorus — slow rate, moderate depth'],vars:['Kino Era: push saturation harder pre-amp, presence boost at 3-4kHz','Minsk Heavy: dual tracks ±80%, 6:1 comp, cut -5dB at 250Hz']},
+      coldwave:{rev:'optional',notes:['More distortion, less reverb than post-punk','Deathrock: allow harshness at 3-5kHz, intentional lo-fi','New Order: clean amp, chorus-forward, minimal reverb']},
+      shoegaze:{rev:'bypass',notes:['Guitar IS the mix — layer 3-4 tracks each with different reverb settings','Dry center + wet hard sides + reverse reverb layers behind','No need for clarity — the wall is the aesthetic','Noise Gazer: maximum layers, maximum saturation']},
+      gothic:{rev:'optional',notes:['Goth Rock: prominent, driven clean amp with chorus — more presence than post-punk','Darkwave: guitar textural, buried under synths','Ethereal: guitar rarely present']},
+      minimal:{rev:'bypass',notes:['Rarely present in this genre','When used: clean, dry, treated as rhythmic element only','No sustain, percussive stabs']},
+      hiphop:{rev:'bypass',notes:['Lo-Fi: sampled guitar licks, bit crusher + saturation for vinyl character','Boom Bap: chopped loop via sampler, EQ to sound like a record','Trap: absent or pitch-shifted into an unrecognizable texture']},
+      ambient:{rev:'bypass',notes:['Trip Hop / Downtempo: clean, slightly reverbed, strummed and sampled','Dark Ambient / Drone: bowed, heavily processed, fed into very long reverb','Guitar playing as such is absent in Eno Ambient']},
+      ref:{rev:'optional',notes:['Standard mix-level chain — no genre coloration applied']},
+    }
+  },
+  bass:{label:'Bass Guitar',chain:['HP 40Hz','DI + Amp Blend','EQ','Compressor','Saturation','LP 5-6kHz'],
+    cats:{
+      soviet:{rev:'bypass',notes:['Boost 80Hz +3-4dB, cut 250-350Hz -3dB, boost 700Hz-1kHz +2dB for definition','Fast attack 5-15ms, 4:1, auto release — the pulse is central to the genre','Light sat Soft Sine Drive 1-2dB 10-15% wet for small speaker audibility','Master +4dB low shelf enhances this — do not double-boost at track level'],vars:['Kino Era: more mid-forward, bigger boost at 700Hz, less at 80Hz, warmer character','Minsk Heavy: 6:1, faster attack, sidechain to kick aggressively']},
+      coldwave:{rev:'bypass',notes:['Tighter, more attack-forward than post-punk','New Order: mid-forward, punchy, almost no reverb on bass','Cold Wave: similar to post-punk but more aggressive transient']},
+      shoegaze:{rev:'bypass',notes:['Keep simple and relatively dry — it is the anchor in the wash','Compress hard, LP at 4kHz','Let guitar carry all texture — bass is purely structural']},
+      gothic:{rev:'bypass',notes:['Goth Rock: very forward — driving bass is a lead element, allow slight distortion','Bauhaus aesthetic: heavy compression, present mids','Darkwave: often replaced by synth bass']},
+      minimal:{rev:'bypass',notes:['Italo Dark: warm and prominent bass lines','Ostgut: compress extremely hard, minimal sustain, kick-adjacent element','Minimal Synth: often replaced by synth bass entirely']},
+      hiphop:{rev:'bypass',notes:['Boom Bap: sampled bass, vinyl saturation treatment','Lo-Fi: warm, slightly wobbly, subtle pitch modulation for tape feel','Trap: usually replaced by 808 entirely']},
+      ambient:{rev:'bypass',notes:['Trip Hop: warm, melodic, prominent but not aggressive — do not sidechain','Downtempo: classic bass lines, slightly treated, Portishead-adjacent','Eno / Dark Ambient: absent or a single sustained low tone']},
+      ref:{rev:'bypass',notes:['Standard low-end chain — boost fundamental, cut box, add presence']},
+    }
+  },
+  synthbass:{label:'Synth Bass / 808',chain:['HP 30-35Hz','Saturation','EQ','Multiband Comp','Utility Mono <120Hz'],
+    cats:{
+      soviet:{rev:'bypass',notes:['Always mono below 120Hz at track level AND master Utility','Post-punk bass is mid-forward not sub-heavy — emphasize 200-400Hz','Kino Era DX7 aesthetic: warm filter, resonance down, cutoff 1-2kHz, round not snarling','Roll off below 60Hz if replacing live bass']},
+      coldwave:{rev:'bypass',notes:['New Order: synth bass IS the lead melodic element, boost 1-2kHz for definition','Cold Wave: more aggressive, allow some filter resonance','Dark pulsing character, sequence-driven']},
+      shoegaze:{rev:'bypass',notes:['Often absent — bass guitar handles low end','If present: very sub-focused, keep entirely out of the mids','LP aggressively, bass is invisible not felt']},
+      gothic:{rev:'bypass',notes:['Darkwave: square or sawtooth, heavy LP filter sweep in automation','Goth Rock: synth bass supports live bass, sub-only role','Ethereal: pulsing, almost a rhythmic pad, filter movement key']},
+      minimal:{rev:'bypass',notes:['Primary rhythmic element across all three sub-genres','Precise, punchy, very little reverb','Ostgut: sub-focused, fast release comp for maximum punch','Italo Dark: warm filter, melodic bass lines']},
+      hiphop:{rev:'bypass',notes:['Trap 808: pitch to key, heavy saturation Drive 5-8dB for small speaker audibility, sidechain to kick','Cloud Rap: long 808 slides, softer attack, sustained decay','Boom Bap: short punchy hits, mid-forward, SP-1200 character','Lo-Fi: warm, slightly detuned, minimal sub content']},
+      ambient:{rev:'bypass',notes:['Eno / Dark Ambient: single sustained low tone or entirely absent','Dark Ambient: sub drone that barely moves — sustain not attack','Trip Hop: treated, slightly lo-fi bass lines, Portishead-style','Downtempo: smooth, consistent, no sidechain — Bonobo-style']},
+      ref:{rev:'bypass',notes:['Mono below 120Hz always — standard sub-bass chain']},
+    }
+  },
+  lead:{label:'Synth Lead',chain:['HP 120Hz','EQ','Compressor','Saturation','Delay (tempo-sync)','Short Reverb','Utility'],
+    cats:{
+      soviet:{rev:'optional',notes:['Presence +3-4dB at 2-4kHz for cut-through in a reverb-heavy mix','Cut 300-500Hz -2dB to prevent nasal congestion','Fast comp 5-10ms, 4:1, fast release for consistent level','Soft Sine sat Drive 3-5dB 20-30% wet — analog character for digital synths','Dotted-8th delay 20-30%, HP 400Hz to keep delays from muddying'],vars:['Soviet Wave: subtle pitch mod LFO 3-5 cents slow rate for cold detached quality','Kino Era: FM bell-like attack, open filter, slow chorus — DX7 character','Minsk Heavy: less reverb, harder comp, narrower frequency lane']},
+      coldwave:{rev:'bypass',notes:['Brighter, harder transients than post-punk leads','New Order: sequence-driven, very consistent level — compress tightly','Less delay tail, more immediate presence','Cold, precise, cutting character']},
+      shoegaze:{rev:'bypass',notes:['Usually buried under guitar wash — texture not melody','HP aggressively if present, treat as another layer','If prominent: short room reverb only 0.3-0.5s']},
+      gothic:{rev:'optional',notes:['Darkwave: the defining melodic element — treat as prominently as vocals','Cold, precise, minimal reverb','Ethereal: choir pads, not traditional leads']},
+      minimal:{rev:'bypass',notes:['Precise, clinical — short attack envelope','No reverb or very short room 0.3-0.5s at most','Italo Dark: brighter, more melodic character','Ostgut: often absent or heavily vocoded / pitch-shifted']},
+      hiphop:{rev:'bypass',notes:['Trap: flute / piano / bell — HP, slightly reverbed, bright and present','Cloud Rap: hazy, heavily reverbed, often pitched down a semitone','Lo-Fi: Rhodes or lo-fi piano, heavy tape saturation, detuned slightly','Boom Bap: sample-based, vinyl texture on the source']},
+      ambient:{rev:'bypass',notes:['Eno / Drone: absent or dissolved into reverb beyond recognition','Trip Hop: melodic over groove, warm filter, subtle room reverb','Downtempo: warm filter, melodic, present — Bonobo-style melodic phrasing']},
+      ref:{rev:'bypass',notes:['Standard mid-range lead chain — no genre coloration']},
+    }
+  },
+  drums:{label:'Drums',subInstruments:{
+    kit:{label:'Full Kit Bus',chain:['HP','EQ','Bus Compressor','Transient Shaper','Saturation','Reverb Send pre-fader'],
+      cats:{
+        soviet:{rev:'optional',notes:['Drum machine aesthetic — compress 6:1, push saturation','Let 2kHz harshness through for cheap PA character','Bus comp 4-6dB GR, transient shaper restores snap post-compression'],vars:['Minsk Heavy: harder comp, more saturation, allow more mid harshness']},
+        coldwave:{rev:'optional',notes:['Deathrock: raw, minimal processing — let lo-fi breathe','New Order: punchy, kick very prominent, tight buss','Cold Wave: similar to post-punk buss treatment']},
+        shoegaze:{rev:'bypass',notes:['Kit compressed INTO the wash, not prominent or assertive','Noise Gazer: kit barely audible under guitar layers','Dream Pop: cleaner buss, more present kit']},
+        gothic:{rev:'optional',notes:['Goth Rock: dramatic buss with prominent snare reverb send','Ethereal: kit rare, heavily reverbed and processed when present']},
+        minimal:{rev:'bypass',notes:['Ostgut: kick IS the buss — everything sidechains to it','Clean, tight, precise buss treatment','Italo Dark: sequenced drum machine, minimal buss processing']},
+        hiphop:{rev:'bypass',notes:['Lo-Fi: bus through vintage-style comp (1176/LA-2A), add vinyl noise layer, LP at 12kHz','Trap: buss mostly transparent, per-hit processing carries the character','Boom Bap: warm buss saturation, slight LP for vinyl character']},
+        ambient:{rev:'bypass',notes:['Trip Hop: compressed, dark EQ, prominent snare reverb on buss send','Eno / Dark Ambient: kit absent or completely unrecognizable','Downtempo: organic feel, relatively clean buss treatment']},
+        ref:{rev:'bypass',notes:['Standard bus chain — comp + transient shaper + saturation']},
+      }
+    },
+    kick:{label:'Kick',chain:['HP 35-40Hz','EQ','Transient Shaper','Compressor','Sidechain to Bass'],
+      cats:{
+        soviet:{rev:'bypass',notes:['Drum machine kick — less sub, more mid-click boost 1-3kHz','Thud not rumble — cut 150-250Hz for boxiness','Sidechain kick to bass comp so they do not overlap','Minsk Heavy: harder comp, more aggressive sidechain depth']},
+        coldwave:{rev:'bypass',notes:['New Order: kick forward and prominent, sub-forward more than post-punk','Cold Wave: punchy mid-click character','Deathrock: lo-fi, slight distortion, intentional roughness']},
+        shoegaze:{rev:'bypass',notes:['Buried in guitar wash — subtle and supportive role','Less attack emphasis, more body kept intact','Dream Pop: more audible, clean and tight']},
+        gothic:{rev:'bypass',notes:['Goth Rock: dramatic and punchy — kick leads the groove','Darkwave: sequenced, tight, slightly less prominent']},
+        minimal:{rev:'bypass',notes:['Ostgut: dominant element — compress 10:1, everything sidechains to kick','Precise transient, minimal sustain, maximum punch','Fast attack + fast release']},
+        hiphop:{rev:'bypass',notes:['Trap: deep sub thud, minimal attack, 808 carries the sub — coexist not compete','Boom Bap: mid-forward thump, SP-1200/MPC character','Lo-Fi: compressed through 1176, transient slightly dulled']},
+        ambient:{rev:'bypass',notes:['Trip Hop: compressed mid-forward punch, lightly sidechain bass','Downtempo: organic, natural sounding kick','Eno / Dark Ambient: absent']},
+        ref:{rev:'bypass',notes:['Boost 55-80Hz punch, cut 150-250Hz box, boost 3-5kHz click']},
+      }
+    },
+    snare:{label:'Snare',chain:['HP 120Hz','EQ','Compressor','Transient Shaper','Reverb Send','Parallel Comp'],
+      cats:{
+        soviet:{rev:'include',notes:['Hall reverb send 1.5-3s, 25-40% wet — defines the genre sound','HP reverb send above 200Hz so tail does not add low-mid mud','Cut reverb high shelf at 5kHz for cold character in the tail','Parallel comp: 10:1 duplicate at -6 to -10dB for density without killing dynamics'],vars:['Soviet Wave: hall 2-3s','Kino Era: plate 1.5-2s, warmer, cut reverb highs at 4kHz','Minsk Heavy: longer tail, heavier parallel comp, cut snare body to make room']},
+        coldwave:{rev:'optional',notes:['New Order: clear, present, short room reverb 0.6s','Cold Wave: similar to post-punk but tighter tail 1-1.5s','Deathrock: raw, minimal reverb, snare harshness allowed']},
+        shoegaze:{rev:'bypass',notes:['Buried in guitar wash — more felt than heard','Compress into kit buss, let guitar reverb swallow the tail','Dream Pop: slightly more audible, short plate reverb']},
+        gothic:{rev:'include',notes:['Goth Rock: dramatic plate 2-3s — signature sonic element','Darkwave: medium plate or room 1-1.5s','Ethereal: heavily reverbed, ghostly, almost inaudible as a hit']},
+        minimal:{rev:'bypass',notes:['Ostgut: tight, no reverb, pure transient only','Italo Dark: short room or plate 0.5-0.8s, bright crack','Minimal Synth: lo-fi drum machine snap, minimal processing']},
+        hiphop:{rev:'bypass',notes:['Trap: layered acoustic + clap, plate 1.5-2s, widened in stereo','Boom Bap: tight crack, short room 0.5-0.8s, hard parallel comp','Lo-Fi: 1176 compression, vinyl texture, slight pitch-shift for warmth','Cloud Rap: some room reverb, snare sits back in the mix']},
+        ambient:{rev:'optional',notes:['Trip Hop: hall send 2.5-3s, 30-40% wet — defining signature element','Downtempo: organic, medium room 0.8-1.2s','Eno / Dark Ambient: absent']},
+        ref:{rev:'bypass',notes:['Boost 200Hz body, cut 400-600Hz box, boost 3-5kHz crack, +2dB 10kHz air']},
+      }
+    },
+    hihat:{label:'Hi-Hat / Cymbal',chain:['HP 400-600Hz','LP 14-16kHz','EQ','Light Compressor','Transient Shaper'],
+      cats:{
+        soviet:{rev:'bypass',notes:['Tuck back in mix — drum machine, almost subliminal level','Width 60-70% via Utility — narrow','Cut 1-3kHz -3dB if harsh','Reduce attack slightly to sit behind snare in the stereo field']},
+        coldwave:{rev:'bypass',notes:['New Order: crisp and present, slightly forward in the mix','Cold Wave: tight, clinical, precise sequenced feel']},
+        shoegaze:{rev:'bypass',notes:['Minimal presence, texture only','LP more aggressively at 10-12kHz','Noise Gazer: hats barely audible at all']},
+        gothic:{rev:'bypass',notes:['Goth Rock: forward, rhythmically prominent','Darkwave: sequenced, clinical precision']},
+        minimal:{rev:'bypass',notes:['Ostgut: precise, punchy hat rolls, slight stereo spread on patterns','Italo Dark: bright hat presence, clean transients']},
+        hiphop:{rev:'bypass',notes:['Trap: preserve transients on rapid rolls, stereo spread, open hats prominent','Boom Bap: sampled hats, subtle vinyl texture from source','Lo-Fi: rolled off at 12kHz, slightly dulled transient for tape feel']},
+        ambient:{rev:'bypass',notes:['Trip Hop: subdued, slightly buried','Downtempo: natural, present but not leading','Eno / Dark Ambient: absent']},
+        ref:{rev:'bypass',notes:['Cut 1-3kHz if harsh, boost 8-10kHz shimmer, light compression only']},
+      }
+    },
+    toms:{label:'Toms',chain:['HP 60-120Hz','EQ','Gate','Compressor','Room Reverb Send'],
+      cats:{
+        soviet:{rev:'optional',notes:['Drum machine toms if present — process lightly','Gate essential: fast attack, 200-400ms release, threshold on hits only','Short room reverb send 0.6-1s, 20-30% wet']},
+        coldwave:{rev:'bypass',notes:['Tight, minimal processing','Gate hard to prevent bleed between hits','Short room or no reverb']},
+        shoegaze:{rev:'bypass',notes:['Largely absent or buried completely','If present: ghost toms drowned in heavy reverb']},
+        gothic:{rev:'optional',notes:['Goth Rock: dramatic tom hits with hall reverb send','Darkwave: often sequenced and minimal']},
+        minimal:{rev:'bypass',notes:['Rarely present — sequenced drum machines dominate','Electronic toms if used: clinical, tight, no reverb']},
+        hiphop:{rev:'bypass',notes:['Boom Bap: sampled toms from breaks, vinyl character from source','Trap: 808 fills replace toms — electronic drops and risers']},
+        ambient:{rev:'optional',notes:['Trip Hop: toms with long reverb for cinematic dramatic effect','Dark Ambient: processed beyond recognition if they appear at all']},
+        ref:{rev:'bypass',notes:['Boost fundamental, cut 300-500Hz boxiness, gate tight']},
+      }
+    },
+  }},
+  vocals:{label:'Vocals',chain:['HP 100-120Hz','De-esser','EQ','Compressor x2','Saturation','Delay','Reverb','Utility'],
+    cats:{
+      soviet:{rev:'include',notes:['Hall reverb 2.5-3.5s, 30-40% wet — spectral and disembodied is the target','Subtle chorus on vocal for slight pitch drift and detached quality','Cut presence -1dB at 3kHz — vocal sits inside reverb not cutting over it','Two-stage comp: 3:1 slow attack + 6:1 fast for 6-10dB total GR','De-ess at 5-8kHz before master chain amplifies sibilance'],vars:['Soviet Wave: maximum reverb, most submerged — vocal is haunting not present','Kino Era: plate 1.5-2s 20-25% wet, heavier sat Drive 5-6dB for lo-fi tape','Minsk Heavy: same as Soviet Wave but compress harder, 35-45% wet — inside the concrete']},
+      coldwave:{rev:'optional',notes:['New Order: clear, present, minimal reverb — room 0.6s 15%','Cold Wave: some hall, less than post-punk','Deathrock: dramatic plate reverb, prominent sibilance allowed even emphasized']},
+      shoegaze:{rev:'bypass',notes:['Heavily reverbed at track level — another texture not a focal point','Cut presence at 3kHz to submerge vocal into the guitar wash','Pitch-double and layer — vocal should blend as part of the chord','Dream Pop: more intelligible, still lush reverb treatment']},
+      gothic:{rev:'optional',notes:['Goth Rock: male baritone — hall 2-3s, cut presence for dark resonant quality','Ethereal: female soprano — shimmer reverb, pitch-doubled, extremely wide stereo','Darkwave: close-mic intimacy, less reverb than full goth rock']},
+      minimal:{rev:'bypass',notes:['Dry or very short room 0.3-0.5s only','Intelligibility over atmosphere in every case','Ostgut: absent or vocoder and heavy pitch processing','Italo Dark: clean, forward, slight plate reverb']},
+      hiphop:{rev:'bypass',notes:['Rap: center, dry, present — de-ess aggressively, cut 200-400Hz, boost 2-5kHz for clarity','Cloud Rap: hall 1-2s 20-25% wet, level slightly lower for hazy aesthetic','Lo-Fi: subtle tape saturation and pitch wobble on ad-libs and doubles','Trap: auto-tune correction, compressed hard, delay throws on key phrases']},
+      ambient:{rev:'bypass',notes:['Eno / Drone: absent entirely','Dark Ambient: pitch-shifted, reversed, drenched in reverb — treated as texture not lyric','Trip Hop: intimate, slightly breathy, close-mic, room 1-1.5s — Beth Gibbons aesthetic','Downtempo: warm and present, hall 15-20% wet, not buried']},
+      ref:{rev:'bypass',notes:['Standard vocal chain — two-stage comp, 6-10dB total gain reduction']},
+    }
+  },
+};
+
+let instrExpanded=false, activeInstr='pads', activeSubInstr='kit';
+
+function toggleInstr(){
+  instrExpanded=!instrExpanded;
+  document.getElementById('instrBody').classList.toggle('open',instrExpanded);
+  document.getElementById('instrToggleBtn').textContent=instrExpanded?'COLLAPSE':'EXPAND';
+  if(instrExpanded&&document.getElementById('instrTabs').children.length===0) buildInstrUI();
+}
+
+function buildInstrUI(){
+  const tabs=document.getElementById('instrTabs');
+  Object.entries(INSTR_DATA).forEach(([key,d])=>{
+    const t=document.createElement('button');
+    t.className='instr-tab'+(key===activeInstr?' active':'');
+    t.textContent=d.label; t.onclick=()=>selectInstr(key);
+    tabs.appendChild(t);
+  });
+  renderInstr();
+}
+
+function selectInstr(key){
+  activeInstr=key;
+  document.querySelectorAll('.instr-tab').forEach((t,i)=>{
+    t.classList.toggle('active',Object.keys(INSTR_DATA)[i]===key);
+  });
+  if(key==='drums') activeSubInstr='kit';
+  renderInstr();
+}
+
+function selectSubInstr(key){
+  activeSubInstr=key;
+  document.querySelectorAll('.instr-sub-tab').forEach((t,i)=>{
+    t.classList.toggle('active',Object.keys(INSTR_DATA.drums.subInstruments)[i]===key);
+  });
+  renderInstrGrid();
+}
+
+function renderInstr(){
+  const d=INSTR_DATA[activeInstr];
+  const isDrums=activeInstr==='drums';
+  const subTabEl=document.getElementById('instrSubTabs');
+  subTabEl.style.display=isDrums?'flex':'none';
+  if(isDrums){
+    subTabEl.innerHTML='';
+    Object.entries(d.subInstruments).forEach(([key,s])=>{
+      const t=document.createElement('button');
+      t.className='instr-sub-tab'+(key===activeSubInstr?' active':'');
+      t.textContent=s.label; t.onclick=()=>selectSubInstr(key);
+      subTabEl.appendChild(t);
+    });
+  }
+  // Chain bar
+  const chainData=isDrums?d.subInstruments[activeSubInstr].chain:d.chain;
+  const bar=document.getElementById('instrChainBar');
+  bar.innerHTML='';
+  chainData.forEach((step,i)=>{
+    const s=document.createElement('span');s.className='instr-chain-step';s.textContent=step;bar.appendChild(s);
+    if(i<chainData.length-1){const a=document.createElement('span');a.className='instr-chain-arrow';a.textContent='›';bar.appendChild(a);}
+  });
+  renderInstrGrid();
+}
+
+function getRevNote(catKey, instrKey, subInstrKey, rev){
+  // Instruments that should never have master reverb regardless of genre
+  const alwaysBypass=['bass','synthbass','kick','hihat'];
+  const subAlwaysBypass=['kick','hihat'];
+  if(alwaysBypass.includes(instrKey)) return 'Low-end and transient sources — master reverb always adds mud or blurs timing.';
+  if(instrKey==='drums'&&subAlwaysBypass.includes(subInstrKey)) return 'Kick and hi-hat are timing anchors — master reverb smears transients and loses punch.';
+  if(instrKey==='drums'&&subInstrKey==='toms'&&rev==='bypass') return 'Toms appear infrequently — master reverb tail persists between hits and causes bleed.';
+
+  // Per-category bypass/optional reasons
+  const bypassReasons={
+    soviet:'Mix-level hall reverb on instruments already defines the space. Bypass master if any track exceeds 20% wet.',
+    coldwave:'Genre is drier than post-punk. Bypass unless the mix has no spatial treatment at all.',
+    shoegaze:'Track-level reverb on guitars and pads IS the aesthetic. Stacking master reverb collapses depth into a single wash.',
+    gothic:'Bypass if pad or guitar reverbs are already longer than 2s — stacking tails destroys early reflection clarity.',
+    minimal:'Dry, precise aesthetic by design. Master reverb conflicts with the clinical, sparse sound.',
+    hiphop:'Hip hop reverb is intentional and placement-specific per track. Uniform master reverb destroys the dry-wet contrast that creates depth.',
+    ambient:'Track-level reverb IS the composition. Adding more at master stage collapses carefully constructed spatial depth.',
+    ref:'Apply per-genre conventions when using this preset as a starting point.',
+  };
+  const optionalReasons={
+    soviet:'Use only if the mix is sparse and dry. Bypass if tempo exceeds ~120 BPM — 3.5s tail smears rhythmic elements.',
+    coldwave:'Use lightly at 15-20% wet maximum, only if mix lacks spatial glue entirely.',
+    gothic:'Use at 15-20% wet max. Bypass if mix already has long pad or guitar reverb tails.',
+    shoegaze:'Normally bypass. Use only if the mix is unusually dry — rare for this genre.',
+    ambient:'Trip Hop and Downtempo only: 10-15% wet can add glue. Bypass for Eno, Dark Ambient, and Drone.',
+    ref:'Determine based on the source genre this preset is referencing.',
+  };
+  const includeReasons={
+    soviet:'Long cold hall decay is the defining character of the genre. Applied at master for cohesion across all elements.',
+    gothic:'Dramatic reverb tail on the full mix reinforces the cavernous, dark aesthetic.',
+  };
+
+  if(rev==='include') return includeReasons[catKey]||'Reverb at master level is appropriate for this genre aesthetic.';
+  if(rev==='optional') return optionalReasons[catKey]||'Use only if the mix is dry and lacks spatial treatment.';
+  return bypassReasons[catKey]||'Master reverb not appropriate for this genre or instrument combination.';
+}
+
+function renderInstrGrid(){
+  const d=INSTR_DATA[activeInstr];
+  const isDrums=activeInstr==='drums';
+  const cats=isDrums?d.subInstruments[activeSubInstr].cats:d.cats;
+  const grid=document.getElementById('instrCatGrid');
+  grid.innerHTML='';
+  Object.entries(CAT_LABELS).forEach(([catKey,catName])=>{
+    const cat=cats[catKey];if(!cat)return;
+    const card=document.createElement('div');card.className='instr-cat-card';
+    const revClass=cat.rev==='include'?'include':cat.rev==='optional'?'optional':'bypass';
+    const revText=cat.rev==='include'?'● Reverb On':cat.rev==='optional'?'◑ Optional':'○ Bypass';
+    card.innerHTML='<div class="instr-cat-head"><span class="instr-cat-name">'+catName+'</span><span class="rev-badge '+revClass+'">'+revText+'</span></div>';
+    const notesList=document.createElement('div');notesList.className='instr-notes-list';
+    cat.notes.forEach(n=>{const li=document.createElement('div');li.className='instr-note-item';li.textContent=n;notesList.appendChild(li);});
+    card.appendChild(notesList);
+    // Master reverb context note
+    const revNote=document.createElement('div');
+    revNote.className='rev-note '+revClass;
+    revNote.textContent=getRevNote(catKey,activeInstr,activeSubInstr,cat.rev);
+    card.appendChild(revNote);
+    if(cat.vars&&cat.vars.length){
+      const varWrap=document.createElement('div');varWrap.className='instr-variants';
+      cat.vars.forEach(v=>{const vi=document.createElement('div');vi.className='instr-variant-item';vi.textContent=v;varWrap.appendChild(vi);});
+      card.appendChild(varWrap);
+    }
+    grid.appendChild(card);
+  });
+}
+
+// File loading
+const dz=document.getElementById('dropZone'),fi=document.getElementById('fileInput');
+dz.onclick=()=>fi.click();
+fi.onchange=e=>loadAudioFile(e.target.files[0]);
+dz.ondragover=e=>{e.preventDefault();dz.classList.add('dragover');};
+dz.ondragleave=()=>dz.classList.remove('dragover');
+dz.ondrop=e=>{e.preventDefault();dz.classList.remove('dragover');if(e.dataTransfer.files[0])loadAudioFile(e.dataTransfer.files[0]);};
+
+async function loadAudioFile(file){
+  if(!file)return;
+  setStatus('processing','LOADING');
+  log('Reading: '+file.name+' ('+(file.size/1024/1024).toFixed(2)+' MB)','info');
+  try{
+    audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+    audioBuffer=await audioCtx.decodeAudioData(await file.arrayBuffer());
+    const dur=audioBuffer.duration,m=Math.floor(dur/60),s=Math.floor(dur%60);
+    document.getElementById('fileName').textContent=file.name;
+    document.getElementById('fileDetail').textContent=audioBuffer.sampleRate+' Hz · '+audioBuffer.numberOfChannels+'ch';
+    document.getElementById('fileDuration').textContent=m+':'+String(s).padStart(2,'0');
+    document.getElementById('fileInfo').classList.add('visible');
+    dz.querySelector('.drop-icon').style.display='none';
+    dz.querySelector('.drop-title').style.display='none';
+    dz.querySelector('.drop-hint').style.display='none';
+    dz.classList.add('has-file');
+    ['masterBtn','playBtn','stopBtn','cmpDry','scrubber'].forEach(id=>document.getElementById(id).disabled=false);
+    setStatus('active','READY');
+    log('Decoded: '+audioBuffer.numberOfChannels+'ch @ '+audioBuffer.sampleRate+'Hz','ok');
+    drawWaveform(); analyzeSource();
+  }catch(err){log('Error: '+err.message,'warn');setStatus('','ERROR');}
+}
+
+function drawWaveform(){
+  const c=document.getElementById('waveformCanvas'),pr=window.devicePixelRatio||1;
+  c.width=c.offsetWidth*pr;c.height=c.offsetHeight*pr;
+  const ctx=c.getContext('2d');ctx.scale(pr,pr);
+  const W=c.offsetWidth,H=c.offsetHeight;
+  ctx.clearRect(0,0,W,H);
+  const data=audioBuffer.getChannelData(0),step=Math.ceil(data.length/W);
+  ctx.strokeStyle='rgba(0,200,212,0.6)';ctx.lineWidth=1;ctx.beginPath();
+  for(let i=0;i<W;i++){let mn=1,mx=-1;for(let j=0;j<step;j++){const v=data[i*step+j]||0;if(v<mn)mn=v;if(v>mx)mx=v;}ctx.moveTo(i,(1-(mx+1)/2)*H);ctx.lineTo(i,(1-(mn+1)/2)*H);}
+  ctx.stroke();
+  document.getElementById('waveLabel').textContent=audioBuffer.duration.toFixed(2)+'s';
+}
+
+function analyzeSource(){
+  const data=audioBuffer.getChannelData(0);let peak=0,rms=0;
+  for(let i=0;i<data.length;i++){const a=Math.abs(data[i]);if(a>peak)peak=a;rms+=data[i]*data[i];}
+  rms=Math.sqrt(rms/data.length);
+  const lu=20*Math.log10(rms)-3,pk=20*Math.log10(Math.max(peak,1e-9)),dr=pk-(20*Math.log10(rms));
+  document.getElementById('lufsInt').textContent=lu.toFixed(1)+' LU';
+  document.getElementById('lufsPeak').textContent=pk.toFixed(1)+' dB';
+  document.getElementById('lufsDR').textContent=dr.toFixed(1)+' dB';
+  document.getElementById('progressLabel').textContent='SOURCE ANALYZED — READY TO MASTER';
+  setProgress(0);
+}
+
+function updateMasteredAnalysis(){
+  const data=masteredBuffer.getChannelData(0);let peak=0,rms=0;
+  for(let i=0;i<data.length;i++){const a=Math.abs(data[i]);if(a>peak)peak=a;rms+=data[i]*data[i];}
+  rms=Math.sqrt(rms/data.length);
+  const lu=20*Math.log10(rms)-3,pk=20*Math.log10(Math.max(peak,1e-9)),dr=pk-(20*Math.log10(rms));
+  document.getElementById('lufsInt').textContent=lu.toFixed(1)+' LU';
+  document.getElementById('lufsPeak').textContent=pk.toFixed(1)+' dB';
+  document.getElementById('lufsDR').textContent=dr.toFixed(1)+' dB';
+}
+
+function makeIR(ctx,dur,decay,damp){
+  const sr=ctx.sampleRate,len=Math.floor(sr*dur),ir=ctx.createBuffer(2,len,sr);
+  for(let ch=0;ch<2;ch++){const d=ir.getChannelData(ch);for(let i=0;i<len;i++){const t=i/sr;d[i]=(Math.random()*2-1)*Math.exp(-decay*t)*(1-damp*(i/len)*0.5);}}
+  return ir;
+}
+
+async function startMastering(){
+  if(!audioBuffer)return;
+  setStatus('processing','PROCESSING');
+  document.getElementById('masterBtn').disabled=true;
+  setProgress(0);
+  const pname=getAllPresets()[activePreset].name;
+  log('Starting: '+pname,'info');
+  await tick();
+  try{
+    const sr=audioBuffer.sampleRate,nCh=audioBuffer.numberOfChannels,len=audioBuffer.length;
+    const oc=new OfflineAudioContext(nCh,len,sr);
+    const eqG=[0,1,2,3].map(i=>parseFloat(document.getElementById('eqG'+i).value));
+    const eqF=[80,400,2500,10000],eqT=['lowshelf','peaking','peaking','highshelf'],eqQ=[1,1.4,1.4,1];
+    const ct=parseFloat(document.getElementById('compThresh').value),cr=parseFloat(document.getElementById('compRatio').value);
+    const ca=parseFloat(document.getElementById('compAttack').value)/1000,crl=parseFloat(document.getElementById('compRelease').value)/1000;
+    const cm=parseFloat(document.getElementById('compMakeup').value);
+    const rs=parseFloat(document.getElementById('revSize').value),rd=parseFloat(document.getElementById('revDecay').value);
+    const rm=parseFloat(document.getElementById('revMix').value),rpd=parseFloat(document.getElementById('revPreDelay').value)/1000;
+    const rdm=parseFloat(document.getElementById('revDamp').value);
+    const sw=parseFloat(document.getElementById('stereoWidth').value);
+    const sd=parseFloat(document.getElementById('satDrive').value),st=parseFloat(document.getElementById('satTone').value);
+    const lc=parseFloat(document.getElementById('limCeiling').value),og=parseFloat(document.getElementById('outputGain').value);
+
+    const src=oc.createBufferSource();src.buffer=audioBuffer;
+    log('Stage 1/6 — EQ','info');setProgress(10);await tick();
+    let node=src;
+    if(!bypasses.eq){for(let i=0;i<4;i++){const f=oc.createBiquadFilter();f.type=eqT[i];f.frequency.value=eqF[i];f.gain.value=eqG[i];f.Q.value=eqQ[i];node.connect(f);node=f;}}
+
+    log('Stage 2/6 — Compression','info');setProgress(25);await tick();
+    let out=node;
+    if(!bypasses.comp){const comp=oc.createDynamicsCompressor();comp.threshold.value=ct;comp.ratio.value=cr;comp.attack.value=ca;comp.release.value=crl;comp.knee.value=6;node.connect(comp);const mg=oc.createGain();mg.gain.value=Math.pow(10,cm/20);comp.connect(mg);out=mg;}
+
+    log('Stage 3/6 — Saturation','info');setProgress(38);await tick();
+    if(sd>0.01){const ws=oc.createWaveShaper();const cv=new Float32Array(1024);const k=sd*50*(0.5+st);for(let i=0;i<1024;i++){const x=(i*2/1024)-1;cv[i]=(Math.PI+k)*x/(Math.PI+k*Math.abs(x));}ws.curve=cv;ws.oversample='4x';out.connect(ws);const dg=oc.createGain(),wg=oc.createGain(),mg2=oc.createGain();dg.gain.value=1-sd*0.4;wg.gain.value=sd*0.4;out.connect(dg);ws.connect(wg);dg.connect(mg2);wg.connect(mg2);out=mg2;}
+
+    log('Stage 4/6 — Reverb','info');setProgress(52);await tick();
+    if(!bypasses.rev&&rm>0.005){const ir=makeIR(oc,rs,rd*6,rdm);const conv=oc.createConvolver();conv.buffer=ir;const dg=oc.createGain(),wg=oc.createGain(),pd=oc.createDelay(0.5);pd.delayTime.value=rpd;dg.gain.value=1-rm*0.5;wg.gain.value=rm;out.connect(dg);out.connect(pd);pd.connect(conv);conv.connect(wg);const rm2=oc.createGain();dg.connect(rm2);wg.connect(rm2);out=rm2;}
+
+    log('Stage 5/6 — Stereo Width','info');setProgress(66);await tick();
+    if(Math.abs(sw-1)>0.05&&nCh>=2){const sp=oc.createChannelSplitter(2),mg=oc.createChannelMerger(2),mg2=oc.createGain(),sg=oc.createGain();mg2.gain.value=2-sw;sg.gain.value=sw;out.connect(sp);sp.connect(mg2,0);sp.connect(sg,1);mg2.connect(mg,0,0);sg.connect(mg,0,1);out=mg;}
+
+    log('Stage 6/6 — Limiter + Output','info');setProgress(80);await tick();
+    const lim=oc.createDynamicsCompressor();lim.threshold.value=lc;lim.ratio.value=20;lim.attack.value=0.001;lim.release.value=0.05;lim.knee.value=0;
+    const outg=oc.createGain();outg.gain.value=Math.pow(10,og/20);
+    out.connect(lim);lim.connect(outg);outg.connect(oc.destination);
+    src.start(0);setProgress(85);log('Rendering...','info');
+    masteredBuffer=await oc.startRendering();
+    setProgress(100);log('Complete: '+pname,'ok');
+    updateMasteredAnalysis();
+    document.getElementById('downloadBtn').disabled=false;
+    document.getElementById('cmpWet').disabled=false;
+    setCompare('wet');setStatus('active','MASTERED');
+    document.getElementById('masterBtn').disabled=false;
+    document.getElementById('progressLabel').textContent='MASTERED — READY TO EXPORT';
+  }catch(err){log('Error: '+err.message,'warn');setStatus('','ERROR');document.getElementById('masterBtn').disabled=false;}
+}
+
+// Playback
+function setCompare(mode){
+  compareMode=mode;
+  document.getElementById('cmpDry').classList.toggle('active',mode==='dry');
+  document.getElementById('cmpWet').classList.toggle('active',mode==='wet');
+  if(isPlaying){
+    const off=audioCtx.currentTime-playStartTime;
+    if(sourceNode){sourceNode.onended=null;try{sourceNode.stop();}catch(e){}sourceNode=null;}
+    isPlaying=false;if(meterAnimFrame)cancelAnimationFrame(meterAnimFrame);
+    playOffset=off;startPlay();
+  }
+}
+
+function togglePlay(){if(isPlaying)pausePlay();else startPlay();}
+
+function pausePlay(){
+  if(!isPlaying)return;
+  playOffset=audioCtx.currentTime-playStartTime;
+  if(sourceNode){sourceNode.onended=null;try{sourceNode.stop();}catch(e){}sourceNode=null;}
+  isPlaying=false;if(meterAnimFrame)cancelAnimationFrame(meterAnimFrame);
+  document.getElementById('playBtn').textContent='▶ PLAY';
+  document.getElementById('playBtn').classList.remove('playing');
+  clearMeters();
+}
+
+function stopPlay(){
+  if(sourceNode){sourceNode.onended=null;try{sourceNode.stop();}catch(e){}sourceNode=null;}
+  isPlaying=false;playOffset=0;if(meterAnimFrame)cancelAnimationFrame(meterAnimFrame);
+  document.getElementById('playBtn').textContent='▶ PLAY';
+  document.getElementById('playBtn').classList.remove('playing');
+  document.getElementById('transportTime').textContent='0:00 / 0:00';
+  document.getElementById('scrubber').value=0; setScrubPct(0);
+  clearMeters();
+}
+
+function startPlay(){
+  const buf=compareMode==='wet'&&masteredBuffer?masteredBuffer:audioBuffer;
+  if(!buf||!audioCtx)return;
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  sourceNode=audioCtx.createBufferSource();sourceNode.buffer=buf;
+  gainNode=audioCtx.createGain();gainNode.gain.value=parseFloat(document.getElementById('volumeSlider').value);
+  const aL=audioCtx.createAnalyser(),aR=audioCtx.createAnalyser(),spec=audioCtx.createAnalyser();
+  aL.fftSize=512;aR.fftSize=512;spec.fftSize=256;
+  const sp=audioCtx.createChannelSplitter(2);
+  sourceNode.connect(sp);sp.connect(aL,0);sp.connect(aR,1);
+  sourceNode.connect(spec);sourceNode.connect(gainNode);gainNode.connect(audioCtx.destination);
+  const safeOff=Math.max(0,Math.min(playOffset,buf.duration-0.01));
+  sourceNode.start(0,safeOff);playStartTime=audioCtx.currentTime-safeOff;isPlaying=true;
+  document.getElementById('playBtn').textContent='⏸ PAUSE';
+  document.getElementById('playBtn').classList.add('playing');
+  sourceNode.onended=()=>{if(isPlaying){isPlaying=false;playOffset=0;document.getElementById('playBtn').textContent='▶ PLAY';document.getElementById('playBtn').classList.remove('playing');scrubEl.value=0;setScrubPct(0);document.getElementById('transportTime').textContent='0:00 / '+fmt(buf.duration);}};
+  startMeterAnim(aL,aR,spec);
+}
+
+function onVolumeChange(){
+  const v=parseFloat(document.getElementById('volumeSlider').value);
+  document.getElementById('volumeVal').textContent=Math.round(v*100)+'%';
+  if(gainNode)gainNode.gain.value=v;
+}
+
+// Wire up compare buttons in JS (not inline onclick)
+document.getElementById('cmpDry').addEventListener('click', () => setCompare('dry'));
+document.getElementById('cmpWet').addEventListener('click', () => setCompare('wet'));
+
+// Scrubber — uses CSS variable for fill, mouseup on window to catch drag-outside
+const scrubEl = document.getElementById('scrubber');
+function setScrubPct(pct) {
+  scrubEl.style.setProperty('--scrub-pct', (pct*100).toFixed(2)+'%');
+}
+scrubEl.addEventListener('mousedown', () => { isScrubbing = true; });
+scrubEl.addEventListener('touchstart', () => { isScrubbing = true; }, {passive:true});
+scrubEl.addEventListener('input', onScrubInput);
+window.addEventListener('mouseup', onScrubEnd);
+window.addEventListener('touchend', onScrubEnd);
+
+function onScrubInput(){
+  const buf=compareMode==='wet'&&masteredBuffer?masteredBuffer:audioBuffer;if(!buf)return;
+  const pct=parseInt(scrubEl.value)/1000;
+  setScrubPct(pct);
+  document.getElementById('transportTime').textContent=fmt(pct*buf.duration)+' / '+fmt(buf.duration);
+}
+function onScrubEnd(){
+  if(!isScrubbing)return;
+  isScrubbing=false;
+  const buf=compareMode==='wet'&&masteredBuffer?masteredBuffer:audioBuffer;
+  if(!buf)return;
+  playOffset=(parseInt(scrubEl.value)/1000)*buf.duration;
+  if(isPlaying){
+    if(sourceNode){sourceNode.onended=null;try{sourceNode.stop();}catch(e){}sourceNode=null;}
+    isPlaying=false;if(meterAnimFrame)cancelAnimationFrame(meterAnimFrame);
+    startPlay();
+  }
+}
+
+function fmt(s){const m=Math.floor(s/60);return m+':'+String(Math.floor(s%60)).padStart(2,'0');}
+
+function startMeterAnim(aL,aR,spec){
+  const dL=new Float32Array(aL.fftSize),dR=new Float32Array(aR.fftSize),sd=new Uint8Array(spec.frequencyBinCount);
+  function draw(){
+    meterAnimFrame=requestAnimationFrame(draw);
+    aL.getFloatTimeDomainData(dL);aR.getFloatTimeDomainData(dR);spec.getByteFrequencyData(sd);
+    let rL=0,rR=0;for(let i=0;i<dL.length;i++){rL+=dL[i]*dL[i];rR+=dR[i]*dR[i];}
+    rL=Math.sqrt(rL/dL.length);rR=Math.sqrt(rR/dR.length);
+    setMeter('mInL','mInLv',rL*1.2);setMeter('mInR','mInRv',rR*1.2);
+    setMeter('mOutL','mOutLv',rL);setMeter('mOutR','mOutRv',rR);
+    drawSpectrum(sd);
+    if(!isScrubbing){
+      const buf=compareMode==='wet'&&masteredBuffer?masteredBuffer:audioBuffer;
+      if(buf&&isPlaying){const el=audioCtx.currentTime-playStartTime,pct=Math.min(1,el/buf.duration);setScrubPct(pct);scrubEl.value=Math.round(pct*1000);document.getElementById('transportTime').textContent=fmt(el)+' / '+fmt(buf.duration);}
+    }
+  }
+  draw();
+}
+
+function setMeter(bId,vId,rms){
+  const db=20*Math.log10(Math.max(rms,1e-9));
+  document.getElementById(bId).style.width=Math.max(0,Math.min(100,(db+60)/60*100))+'%';
+  document.getElementById(vId).textContent=db<-59?'-∞':db.toFixed(1);
+}
+function clearMeters(){['mInL','mInR','mOutL','mOutR'].forEach(id=>document.getElementById(id).style.width='0%');['mInLv','mInRv','mOutLv','mOutRv'].forEach(id=>document.getElementById(id).textContent='-∞');}
+
+function drawSpectrum(data){
+  const c=document.getElementById('spectrumCanvas'),pr=window.devicePixelRatio||1;
+  if(!c._sz){c.width=c.offsetWidth*pr;c.height=c.offsetHeight*pr;c._sz=true;}
+  const ctx=c.getContext('2d'),W=c.offsetWidth,H=c.offsetHeight;
+  ctx.clearRect(0,0,W*pr,H*pr);ctx.save();ctx.scale(pr,pr);
+  ctx.fillStyle='rgba(0,0,0,0.25)';ctx.fillRect(0,0,W,H);
+  const bins=data.length,bw=W/bins;
+  for(let i=0;i<bins;i++){const v=data[i]/255,h=v*H;ctx.fillStyle=`rgba(0,${Math.floor(150+v*80)},${Math.floor(180+v*50)},${0.4+v*0.6})`;ctx.fillRect(i*bw,H-h,Math.max(1,bw-0.5),h);}
+  ctx.restore();
+}
+
+function downloadMastered(){
+  if(!masteredBuffer)return;
+  log('Encoding WAV...','info');
+  const wav=encodeWAV(masteredBuffer),blob=new Blob([wav],{type:'audio/wav'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  const orig=document.getElementById('fileName').textContent.replace(/\.[^.]+$/,'');
+  a.href=url;a.download=orig+'_mastered_'+activePreset+'.wav';a.click();
+  URL.revokeObjectURL(url);log('Exported: '+a.download,'ok');
+}
+
+function encodeWAV(buf){
+  const nCh=buf.numberOfChannels,sr=buf.sampleRate,len=buf.length,bLen=len*nCh*2;
+  const ab=new ArrayBuffer(44+bLen),v=new DataView(ab);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  ws(0,'RIFF');v.setUint32(4,36+bLen,true);ws(8,'WAVE');ws(12,'fmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,nCh,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*nCh*2,true);v.setUint16(32,nCh*2,true);
+  v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,bLen,true);
+  let off=44;for(let i=0;i<len;i++)for(let ch=0;ch<nCh;ch++){const s=Math.max(-1,Math.min(1,buf.getChannelData(ch)[i]));v.setInt16(off,s<0?s*0x8000:s*0x7FFF,true);off+=2;}
+  return ab;
+}
+
+function setStatus(cls,txt){const d=document.getElementById('statusDot');d.className='status-dot'+(cls?' '+cls:'');document.getElementById('statusText').textContent=txt;}
+function setProgress(pct){document.getElementById('progressFill').style.width=pct+'%';}
+function log(msg,type){const el=document.getElementById('log'),ts=new Date().toTimeString().slice(0,8),line=document.createElement('div');line.className='log-line'+(type?' '+type:'');line.innerHTML='<span class="ts">'+ts+'</span>'+msg;el.appendChild(line);el.scrollTop=el.scrollHeight;}
+function tick(){return new Promise(r=>setTimeout(r,0));}
+
+const totalPresets=CATS.reduce((a,c)=>a+Object.keys(c.presets).length,0);
+log('ХОЛОД v2.0 initialized.','info');
+log(totalPresets+' presets across '+CATS.length+' categories.','ok');
+window.addEventListener('resize',()=>{if(audioBuffer)drawWaveform();});
+</script>
+</body>
+</html>
